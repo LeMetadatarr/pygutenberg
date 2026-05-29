@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pygutenberg"
+dynamic = ["version"]
+description = "Python client for Project Gutenberg — Gutendex JSON API metadata, full plain text, and memory-safe bulk-catalog streaming"
+license = { text = "Apache-2.0" }
+authors = [{ name = "JarbasAi", email = "jarbasai@mailfence.com" }]
+requires-python = ">=3.8"
+dependencies = [
+    "requests",
+    "unblock_requests",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+dataset = ["datasets"]
+
+[project.urls]
+Homepage = "https://github.com/TigreGotico/pygutenberg"
+
+[tool.setuptools.dynamic]
+version = { attr = "pygutenberg.version.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["pygutenberg*"]
+
+[tool.pytest.ini_options]
+markers = [
+    "live: hits the live Gutendex API / gutenberg.org (deselect with -m 'not live')",
+]

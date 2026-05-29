@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.venv/
+venv/
+.env
+.pytest_cache/
+*.jsonl
+*.csv
+*.csv.part
+*.sqlite
+*_state.json
+*.done
