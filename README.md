@@ -31,7 +31,7 @@ from pygutenberg import bulk
 for row in bulk.stream_catalog(limit=10):
     print(row.id, row.title)
 
-# metadatarr bridge — canonical gutenberg_id anchor
+# external-id dict — canonical gutenberg_id anchor
 extra = g.book_to_extra(book)
 
 # datasets

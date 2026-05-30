@@ -41,7 +41,8 @@ None configured. Source uses `from __future__ import annotations` and `typing`.
 - `pygutenberg/bulk.py` — `stream_catalog` (row-by-row CSV stream), `CatalogRow`,
   cached `download_catalog` / `cache_dir`.
 - `pygutenberg/ids.py` — `book_to_extra` / `id_from_url`; canonical `gutenberg_id`
-  anchor for the metadatarr `ExternalIds.extra` dict.
+  anchor; produces a flat `str -> str` dict of namespaced external IDs for
+  cross-referencing entities across data sources.
 - `pygutenberg/dataset.py` — `books` / `texts` configs, `export_jsonl`, HF generators.
 - `pygutenberg/_clean.py` — internal string/number helpers.
 - `examples/` — runnable scripts; `docs/` — usage docs; `PROVENANCE.md` — sources/licensing.

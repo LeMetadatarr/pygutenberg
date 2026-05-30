@@ -1,9 +1,11 @@
-# IDs and the metadatarr bridge
+# External IDs
 
 The canonical anchor for a Project Gutenberg record is **`gutenberg_id`** — the
-ebook number. It is the join key for cross-source alignment, notably pairing
-Gutenberg texts with [LibriVox](https://librivox.org/) audio recordings of the
-same work (text<->audio alignment).
+ebook number. `book_to_extra` produces a flat `str -> str` dict of namespaced
+external IDs (canonical anchor key `gutenberg_id`) for cross-referencing entities
+across data sources, notably pairing Gutenberg texts with
+[LibriVox](https://librivox.org/) audio recordings of the same work
+(text<->audio alignment).
 
 ## id_from_url
 
@@ -18,9 +20,8 @@ g.id_from_url("gutenberg:2701")                                    # "2701"
 
 ## book_to_extra
 
-Flatten a `Book` or `CatalogRow` into the `ExternalIds.extra` dict used across
-the metadatarr pipeline. Keys are namespaced `gutenberg_*`; the anchor is always
-present:
+Flatten a `Book` or `CatalogRow` into a flat `str -> str` dict of namespaced
+external IDs. Keys are namespaced `gutenberg_*`; the anchor is always present:
 
 ```python
 g.book_to_extra(book)
