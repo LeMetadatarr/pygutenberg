@@ -8,7 +8,8 @@ pip install -e ".[test]"    # adds pytest
 pip install -e ".[dataset]" # adds the Hugging Face `datasets` lib
 ```
 
-Pure Python, requires Python >= 3.8. HTTP goes through `unblock_requests.CloudflareSession`.
+Pure Python, requires Python >= 3.8. HTTP goes through `unblock_requests.CloudflareSession`
+for transport uniformity across the client family.
 
 ## First calls
 

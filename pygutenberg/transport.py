@@ -7,8 +7,9 @@ Two endpoints are used, neither requiring an API key:
   bulk dump downloads.
 
 All traffic flows through a single shared :class:`unblock_requests.CloudflareSession`
-so anti-bot challenges and Wayback fallback are handled centrally.  A polite
-process-global throttle separates requests.
+for consistency with the rest of the client family (resilience + Wayback fallback
+when available).  Neither Gutendex nor gutenberg.org requires anti-bot handling in
+normal use.  A polite process-global throttle separates requests.
 """
 from __future__ import annotations
 

@@ -10,7 +10,8 @@ memory-safe streaming of the bulk catalog dump. No API key.
 pip install -e .
 ```
 
-Requires Python >= 3.8. HTTP flows through `unblock_requests.CloudflareSession`.
+Requires Python >= 3.8. HTTP flows through `unblock_requests.CloudflareSession`
+for transport uniformity across the client family.
 
 ## Use
 
