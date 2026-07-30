@@ -1,6 +1,6 @@
 # External IDs
 
-The canonical anchor for a Project Gutenberg record is **`gutenberg_id`** — the
+The canonical anchor for a Project Gutenberg record is **`gutenberg_id`**, the
 ebook number. `book_to_extra` produces a flat `str -> str` dict of namespaced
 external IDs (canonical anchor key `gutenberg_id`) for cross-referencing entities
 across data sources, notably pairing Gutenberg texts with
@@ -37,3 +37,6 @@ g.book_to_extra(book)
 #   "gutenberg_download_count": "143136",
 # }
 ```
+
+---
+[← bulk](bulk.md) · [Home](README.md) · [dataset →](dataset.md)

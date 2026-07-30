@@ -14,7 +14,7 @@ from pygutenberg import bulk
 for row in bulk.stream_catalog():
     ...
 
-# first N rows only — touches just the first KB of the dump (smoke tests)
+# first N rows only, touches just the first KB of the dump (smoke tests)
 for row in bulk.stream_catalog(limit=10):
     ...
 
@@ -25,10 +25,10 @@ for row in bulk.stream_catalog(source="pg_catalog.csv.gz"):
 
 ### Memory safety
 
-`stream_catalog` parses a line iterator with `csv.DictReader`; rows are yielded
-one at a time. `.gz` sources are inflated incrementally via `gzip.GzipFile`
-wrapped around a streaming byte reader — a multi-GB dump never lands in memory.
-Cap any catalogue-scale run with `tools/cap` (e.g. `CAP_MEM=3G`).
+`stream_catalog` parses a line iterator with `csv.DictReader`. Rows are yielded
+one at a time. `.gz` sources are inflated incrementally via `gzip.GzipFile`,
+wrapped around a streaming byte reader, so a multi-GB dump never lands in
+memory. Cap any catalog-scale run with `tools/cap` (e.g. `CAP_MEM=3G`).
 
 ## Cached on-demand downloader
 
@@ -50,4 +50,7 @@ for row in bulk.stream_catalog(use_cache=True): ...
 | `authors` / `subjects` / `bookshelves` | `;`-split lists |
 | `text_url` | derived `cache/epub` plain-text URL |
 
-`CatalogRow` (like `Book`) feeds `book_to_extra` — see [ids.md](ids.md).
+`CatalogRow`, like `Book`, feeds `book_to_extra`. See [ids.md](ids.md).
+
+---
+[← text](text.md) · [Home](README.md) · [ids →](ids.md)
