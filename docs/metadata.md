@@ -1,6 +1,6 @@
 # Metadata (Gutendex)
 
-Metadata is served by the [Gutendex](https://gutendex.com/) open JSON API.
+The [Gutendex](https://gutendex.com/) open JSON API serves metadata.
 
 ## search
 
@@ -33,15 +33,19 @@ for book in g.iter_books(topic="poetry", max_pages=5):
 
 | field | type | notes |
 | --- | --- | --- |
-| `id` | int | Project Gutenberg ebook number — the `gutenberg_id` anchor |
+| `id` | int | Project Gutenberg ebook number, the `gutenberg_id` anchor |
 | `title` | str | |
 | `authors` / `translators` / `editors` | list[`Person`] | `Person.display_name` is natural order |
 | `subjects` | list[str] | LoC-style subject headings |
 | `bookshelves` | list[str] | curated collections |
-| `languages` | list[str] | ISO-639 codes; `book.language` is the first |
+| `languages` | list[str] | ISO-639 codes. `book.language` is the first. |
 | `summaries` | list[str] | |
 | `formats` | dict[str,str] | MIME -> download URL |
 | `download_count` | int | |
 
-Derived: `book.text_url` (best plain-text URL, falls back to the canonical
-`cache/epub` path), `book.cover_url`, `book.author_names`, `book.as_dict`.
+Derived fields: `book.text_url` (best plain-text URL, falls back to the
+canonical `cache/epub` path), `book.cover_url`, `book.author_names`,
+`book.as_dict`.
+
+---
+[← quickstart](quickstart.md) · [Home](README.md) · [text →](text.md)

@@ -1,6 +1,6 @@
 # Datasets
 
-`pygutenberg.dataset` turns the catalogue into NLP-ready datasets. Two configs:
+`pygutenberg.dataset` turns the catalog into NLP-ready datasets. Two configs:
 
 | config | one record per | payload |
 | --- | --- | --- |
@@ -27,17 +27,17 @@ to download. Both generators stream, so memory stays flat.
 ## export_jsonl
 
 ```python
-dataset.export_jsonl("books.jsonl", config="books")            # whole catalogue
+dataset.export_jsonl("books.jsonl", config="books")            # whole catalog
 dataset.export_jsonl("texts.jsonl", config="texts", limit=500) # bounded smoke run
 ```
 
-Records are written as they stream — any size exports in flat memory. Bound
-catalogue-scale exports with `tools/cap` (e.g. `CAP_MEM=3G CAP_TIME=...`).
+Records are written as they stream, so any size exports in flat memory. Bound
+catalog-scale exports with `tools/cap` (e.g. `CAP_MEM=3G CAP_TIME=...`).
 
 ## Hugging Face streaming configs
 
 The library exposes plain generators, so a streaming `datasets` build wraps them
-directly — no intermediate file, no whole-corpus buffering:
+directly, with no intermediate file and no whole-corpus buffering:
 
 ```python
 from datasets import Dataset, Features, Value, Sequence
@@ -75,3 +75,6 @@ Features({
 
 `texts` adds a `"text": Value("string")` field. `DATASET_CONFIGS` lists the
 config names.
+
+---
+[← ids](ids.md) · [Home](README.md)

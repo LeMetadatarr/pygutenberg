@@ -8,8 +8,8 @@ pip install -e ".[test]"    # adds pytest
 pip install -e ".[dataset]" # adds the Hugging Face `datasets` lib
 ```
 
-Pure Python, requires Python >= 3.8. HTTP goes through `unblock_requests.CloudflareSession`
-for transport uniformity across the client family.
+Pure Python, requires Python >= 3.8. HTTP goes through `unblock_requests.CloudflareSession`,
+the same transport used across the client family.
 
 ## First calls
 
@@ -27,10 +27,13 @@ text = g.get_text(book)
 ## No API key
 
 Project Gutenberg metadata comes from the open [Gutendex](https://gutendex.com)
-API and the full text plus bulk dumps come from `gutenberg.org` — neither needs
-an API key.
+API. The full text and bulk dumps come from `gutenberg.org`. Neither needs an
+API key.
 
 ## Politeness
 
 A process-global throttle separates requests (`g.set_delay(seconds)`, default
-0.5s). Keep it on for catalogue-scale walks.
+0.5s). Keep it on for catalog-scale walks.
+
+---
+[Home](README.md) · [metadata →](metadata.md)

@@ -1,8 +1,9 @@
 # pygutenberg
 
-Python client for **Project Gutenberg** — book metadata via the open
-[Gutendex](https://gutendex.com/) JSON API, full public-domain plain text, and
-memory-safe streaming of the bulk catalog dump. No API key.
+pygutenberg is a Python client for Project Gutenberg. It gets book metadata
+from the open [Gutendex](https://gutendex.com/) JSON API, downloads full
+public-domain plain text, and streams the bulk catalog dump without loading
+it into memory. It needs no API key.
 
 ## Install
 
@@ -32,7 +33,7 @@ from pygutenberg import bulk
 for row in bulk.stream_catalog(limit=10):
     print(row.id, row.title)
 
-# external-id dict — canonical gutenberg_id anchor
+# external-id dict, canonical gutenberg_id anchor
 extra = g.book_to_extra(book)
 
 # datasets
@@ -51,15 +52,25 @@ dataset.export_jsonl("texts.jsonl", config="texts", limit=500)
 
 See [PROVENANCE.md](PROVENANCE.md) for licensing.
 
+## Related projects
+
+- [unblock_requests](https://github.com/TigreGotico/unblock_requests): the
+  `requests.Session` subclass this library uses for transport.
+- [audiobooker](https://github.com/TigreGotico/audiobooker): searches and
+  streams public-domain audiobooks from LibriVox and other sources. It pairs
+  with this library on the shared `gutenberg_id` for text-to-audio alignment.
+
 ## Datasets
 
-Two configs — `books` (metadata) and `texts` (full stripped public-domain
-bodies, a large clean NLP corpus). Pairs with LibriVox for text<->audio
-alignment on the shared `gutenberg_id`. See [docs/dataset.md](docs/dataset.md).
+There are two dataset configs: `books` (metadata) and `texts` (full stripped
+public-domain bodies, a large clean NLP corpus). The `texts` config pairs with
+LibriVox for text-to-audio alignment on the shared `gutenberg_id`. See
+[docs/dataset.md](docs/dataset.md).
 
-## Docs & examples
+## Docs and examples
 
-Usage docs in [`docs/`](docs/); runnable scripts in [`examples/`](examples/).
+Usage docs live in [`docs/`](docs/). Runnable scripts live in
+[`examples/`](examples/).
 
 ## Tests
 

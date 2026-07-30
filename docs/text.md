@@ -22,6 +22,9 @@ Every modern PG plain-text ebook is wrapped in machine markers:
 ```
 
 `strip_gutenberg_boilerplate(text)` returns the body between those markers. A
-handful of very old etexts predate the markers; for those the text is returned
-unchanged. This keeps the `texts` dataset config a clean corpus, not a pile of
+few very old etexts predate the markers. For those, the text is returned
+unchanged. This keeps the `texts` dataset config a clean corpus, free of
 license headers.
+
+---
+[← metadata](metadata.md) · [Home](README.md) · [bulk →](bulk.md)
