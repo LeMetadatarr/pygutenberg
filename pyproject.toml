@@ -20,7 +20,7 @@ test = ["pytest"]
 dataset = ["datasets"]
 
 [project.urls]
-Homepage = "https://github.com/TigreGotico/pygutenberg"
+Homepage = "https://github.com/LeMetadatarr/pygutenberg"
 
 [tool.setuptools.dynamic]
 version = { attr = "pygutenberg.version.__version__" }

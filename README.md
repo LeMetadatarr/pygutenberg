@@ -54,9 +54,9 @@ See [PROVENANCE.md](PROVENANCE.md) for licensing.
 
 ## Related projects
 
-- [unblock_requests](https://github.com/TigreGotico/unblock_requests): the
+- [unblock_requests](https://github.com/LeMetadatarr/unblock_requests): the
   `requests.Session` subclass this library uses for transport.
-- [audiobooker](https://github.com/TigreGotico/audiobooker): searches and
+- [audiobooker](https://github.com/LeMetadatarr/audiobooker): searches and
   streams public-domain audiobooks from LibriVox and other sources. It pairs
   with this library on the shared `gutenberg_id` for text-to-audio alignment.
 
