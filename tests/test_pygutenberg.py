@@ -8,7 +8,7 @@ import json
 import pytest
 
 import pygutenberg as g
-from pygutenberg import bulk, dataset
+from pygutenberg import bulk, dataset, transport
 
 
 # --------------------------------------------------------------------------- #
@@ -112,6 +112,80 @@ def test_catalogrow_to_extra(catalog_csv):
     extra = g.book_to_extra(rows[0])
     assert extra["gutenberg_id"] == "1"
     assert "gutenberg_text_url" in extra
+
+
+def test_stream_catalog_preserves_multiline_title_local(catalog_csv_multiline):
+    """Regression: a quoted ``Title`` field spanning two physical lines (a
+    subtitle on its own line, e.g. gutenberg_id 2 and 4) must not be silently
+    glued into one word.  Recorded from the live catalog CSV 2026-08-03.
+    """
+    rows = {r.id: r for r in bulk.stream_catalog(source=catalog_csv_multiline)}
+    assert rows[2].title == "The United States Bill of Rights The Ten Original Amendments to the Constitution of the United States"
+    assert rows[4].title.startswith("Lincoln's Gettysburg Address Given November 19, 1863")
+    assert "RightsThe" not in rows[2].title
+    assert "AddressGiven" not in rows[4].title
+
+
+def test_stream_catalog_preserves_multiline_title_http(monkeypatch, catalog_csv_multiline):
+    """Same regression over the HTTP streaming path (``transport.stream_lines``),
+    which is what the default (no ``source``) catalog walk uses in production.
+    """
+    with open(catalog_csv_multiline, "rb") as fh:
+        raw = fh.read()
+
+    def _fake_stream_lines(url, chunk_size=65536):
+        for line in raw.split(b"\n"):
+            yield line.rstrip(b"\r")
+
+    monkeypatch.setattr(transport, "stream_lines", _fake_stream_lines)
+    rows = {r.id: r for r in bulk.stream_catalog()}
+    assert rows[2].title == "The United States Bill of Rights The Ten Original Amendments to the Constitution of the United States"
+    assert "RightsThe" not in rows[2].title
+
+
+def test_stream_catalog_closes_local_file_on_full_consumption(catalog_csv, monkeypatch):
+    """Regression: local/cached file handles must be closed, not leaked."""
+    closed = []
+    real_open = open
+
+    def _spy_open(*args, **kwargs):
+        fh = real_open(*args, **kwargs)
+        real_close = fh.close
+
+        def _close():
+            closed.append(True)
+            real_close()
+
+        fh.close = _close
+        return fh
+
+    monkeypatch.setattr(bulk, "open", _spy_open, raising=False)
+    list(bulk.stream_catalog(source=catalog_csv))
+    assert closed == [True]
+
+
+def test_stream_catalog_closes_local_file_on_early_stop(catalog_csv, monkeypatch):
+    """Regression: stopping iteration early (generator GC'd) must still close
+    the file handle rather than leaking it."""
+    closed = []
+    real_open = open
+
+    def _spy_open(*args, **kwargs):
+        fh = real_open(*args, **kwargs)
+        real_close = fh.close
+
+        def _close():
+            closed.append(True)
+            real_close()
+
+        fh.close = _close
+        return fh
+
+    monkeypatch.setattr(bulk, "open", _spy_open, raising=False)
+    gen = bulk.stream_catalog(source=catalog_csv)
+    next(gen)
+    gen.close()
+    assert closed == [True]
 
 
 # --------------------------------------------------------------------------- #
