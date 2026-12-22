@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.2a1](https://github.com/LeMetadatarr/pygutenberg/tree/0.0.2a1) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/pygutenberg/compare/0.0.1a1...0.0.2a1)
+
+**Merged pull requests:**
+
+- fix\(ci\): pass only the secrets each reusable workflow declares [\#7](https://github.com/LeMetadatarr/pygutenberg/pull/7) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.0.1a1](https://github.com/LeMetadatarr/pygutenberg/tree/0.0.1a1) (2026-08-14)
 
 [Full Changelog](https://github.com/LeMetadatarr/pygutenberg/compare/370e55a3729781d4287c6aa8c09a375b29364d73...0.0.1a1)
