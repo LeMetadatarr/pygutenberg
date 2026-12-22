@@ -128,7 +128,7 @@ class BadTextError(ValueError):
 
 
 def _codec(label: Optional[str]) -> Optional[str]:
-    """The codec for a charset label, or None when the label is unknown.
+    """The codec for a charset label, or None when it names no text codec.
 
     As browsers do, ASCII and ISO-8859-1 are read as Windows-1252: files with
     those labels hold its curly quotes.
@@ -142,16 +142,10 @@ def _codec(label: Optional[str]) -> Optional[str]:
         return "cp1252"
     try:
         name = codecs.lookup(label.split()[0]).name
-    except (LookupError, IndexError):
+        b"\0\0\0\0".decode(name)  # LookupError for hex, base64, rot13, zlib
+    except (LookupError, ValueError, IndexError):
         return None
     return "cp1252" if name in ("ascii", "iso8859-1") else name
-
-
-#: A text is UTF-8 with bad bytes, and not another encoding, when it has at
-#: most one bad sequence for each this many good non-ASCII characters. In a
-#: single-byte encoding the non-ASCII bytes almost never form UTF-8, so such a
-#: text has about no good character and far more bad ones.
-_GOOD_PER_BAD = 10
 
 
 def _decode(content: bytes, reply: Optional[str], url: str) -> str:
@@ -170,11 +164,14 @@ def _decode(content: bytes, reply: Optional[str], url: str) -> str:
                      content[:8192].decode("latin-1"), re.M | re.I)
     header = line.group(1).strip() if line else None
     text = content.decode("utf-8", "replace")
-    bad = text.count("\ufffd") - content.count("\ufffd".encode())
-    good = sum(char > "\x7f" for char in text) - text.count("\ufffd")
+    valid = content.decode("utf-8", "ignore")
+    good = sum(char > "\x7f" for char in valid)  # multi-byte sequences
+    bad = len(content) - len(valid.encode())  # bytes outside them
 
     used = None
-    if not (good and bad * _GOOD_PER_BAD <= good):
+    # A multi-byte sequence hardly ever arises by accident in a single-byte
+    # encoding, so there the bad bytes far outnumber the good sequences.
+    if not (good and good >= bad):
         for label in (header, None if bad else "utf-8", reply):
             name = _codec(label)
             if not name:
@@ -182,7 +179,7 @@ def _decode(content: bytes, reply: Optional[str], url: str) -> str:
             try:
                 text, used = content.decode(name), name
                 break
-            except UnicodeDecodeError:
+            except UnicodeError:
                 pass
         else:
             text, used = content.decode("cp1252", "replace"), "cp1252"

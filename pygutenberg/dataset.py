@@ -77,9 +77,11 @@ def iter_texts_dataset(*, limit: Optional[int] = None,
     Only ``Text`` ebooks are included; the body is fetched from each book's
     plain-text URL and the PG boilerplate is stripped.
 
-    A book that is bad for good (HTTP 404 or 410, an empty reply, an HTML
-    page) is skipped and logged. A temporary failure (HTTP 429 or 5xx, no
-    answer) is tried again and then raises. Any other HTTP error raises.
+    A book that is not there (HTTP 404 or 410) is skipped and logged. So is an
+    HTTP 403, an empty reply or an HTML page, but these are also what a block
+    looks like, so several in a row raise. A temporary failure (HTTP 429 or
+    5xx, no answer) is tried again and then raises. Any other HTTP error
+    raises.
 
     Args:
         limit: Cap the number of emitted records (smoke tests).
@@ -88,18 +90,21 @@ def iter_texts_dataset(*, limit: Optional[int] = None,
         languages: Optional set of ISO-639 codes to keep.
         done: Book ids to pass over without a request.
         on_skip: Called with the id and the reason of each skipped book.
-        max_bad_in_a_row: This many bad books with no good one between them
-            raise: a block looks like that, a few missing books do not.
+        max_bad_in_a_row: This many replies that look like a block, with no
+            good book between them, raise.
     """
     emitted = 0
-    bad = []  # held back: a block must not be recorded as skipped books
+    held = []  # not yet skipped: after a block they must be fetched again
 
-    def report() -> None:
-        for book_id, reason in bad:
-            LOG.warning("skipped book %d: %s", book_id, reason)
-            if on_skip:
-                on_skip(book_id, reason)
-        bad.clear()
+    def skip(book_id: int, reason: str) -> None:
+        LOG.warning("skipped book %d: %s", book_id, reason)
+        if on_skip:
+            on_skip(book_id, reason)
+
+    def release() -> None:
+        for book in held:
+            skip(*book)
+        held.clear()
 
     for row in bulk.stream_catalog(source=source, use_cache=use_cache):
         if row.type and row.type != "Text":
@@ -116,21 +121,27 @@ def iter_texts_dataset(*, limit: Optional[int] = None,
         except BadTextError as exc:
             reason = str(exc)
         except requests.HTTPError as exc:
-            if exc.response.status_code not in (404, 410):
+            status = exc.response.status_code
+            if status in (404, 410):  # the site's answer for this one book
+                skip(row.id, f"HTTP {status}")
+                continue
+            if status != 403:
                 raise
-            reason = f"HTTP {exc.response.status_code}"
+            reason = "HTTP 403"
         if reason:
-            bad.append((row.id, reason))
-            if len(bad) >= max_bad_in_a_row:
+            held.append((row.id, reason))
+            if len(held) >= max_bad_in_a_row:
                 raise RuntimeError(
-                    f"{len(bad)} bad books in a row, from book {bad[0][0]}: {reason}")
+                    f"{len(held)} replies in a row look like a block, from book "
+                    f"{held[0][0]}: {reason}. A new run starts at that book; raise "
+                    "max_bad_in_a_row if these books are bad")
             continue
-        report()
+        release()
         rec = row.as_dict
         rec["text"] = text
         yield rec
         emitted += 1
-    report()
+    release()
 
 
 def _done_records(part: str) -> set:
@@ -147,7 +158,7 @@ def _done_records(part: str) -> set:
 
 
 def _export_texts(path: str, limit: Optional[int], source: Optional[str],
-                  use_cache: bool) -> int:
+                  use_cache: bool, max_bad_in_a_row: int) -> int:
     part, skip_list = f"{path}.texts.part", f"{path}.skipped"
     written, skipped = set(), set()
     if os.path.exists(part):
@@ -168,7 +179,8 @@ def _export_texts(path: str, limit: Optional[int], source: Optional[str],
     with open(part, "a", encoding="utf-8") as fh:
         remaining = None if limit is None else max(0, limit - count)
         for rec in iter_texts_dataset(limit=remaining, source=source, use_cache=use_cache,
-                                      done=written | skipped, on_skip=on_skip):
+                                      done=written | skipped, on_skip=on_skip,
+                                      max_bad_in_a_row=max_bad_in_a_row):
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
             fh.flush()
             count += 1
@@ -185,7 +197,8 @@ def _export_texts(path: str, limit: Optional[int], source: Optional[str],
 
 
 def export_jsonl(path: str, *, config: str = "books", limit: Optional[int] = None,
-                 source: Optional[str] = None, use_cache: bool = False) -> int:
+                 source: Optional[str] = None, use_cache: bool = False,
+                 max_bad_in_a_row: int = 10) -> int:
     """Export a dataset config to a JSONL file (one JSON object per line).
 
     Records are written as they stream, so memory stays flat for any size.
@@ -196,6 +209,7 @@ def export_jsonl(path: str, *, config: str = "books", limit: Optional[int] = Non
         limit: Cap the number of records.
         source: Override catalog source.
         use_cache: Use the cached on-disk catalog download.
+        max_bad_in_a_row: ``texts`` only, see :func:`iter_texts_dataset`.
 
     Returns:
         The number of records in the file.
@@ -207,7 +221,7 @@ def export_jsonl(path: str, *, config: str = "books", limit: Optional[int] = Non
     if config not in DATASET_CONFIGS:
         raise ValueError(f"unknown config {config!r}; choose from {DATASET_CONFIGS}")
     if config == "texts":
-        return _export_texts(path, limit, source, use_cache)
+        return _export_texts(path, limit, source, use_cache, max_bad_in_a_row)
     written = 0
     part = f"{path}.part"
     with open(part, "w", encoding="utf-8") as fh:

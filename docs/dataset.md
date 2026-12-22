@@ -21,11 +21,12 @@ for rec in dataset.iter_texts_dataset(limit=50, languages={"en"}):
     rec["text"]   # full stripped body
 ```
 
-`texts` fetches each body over HTTP on demand. A book that is bad for good
-(HTTP 404 or 410, an empty reply, an HTML page) is skipped and logged with its
-id. A temporary failure (HTTP 429 or 5xx, no answer) is tried again, then
-raises. Any other HTTP error raises, and so do 10 bad books in a row
-(`max_bad_in_a_row`). Both generators stream, so memory stays flat.
+`texts` fetches each body over HTTP on demand. A book that is not there (HTTP
+404 or 410) is skipped and logged with its id. So is an HTTP 403, an empty reply
+or an HTML page, but 10 of these in a row raise, as a block (the
+`max_bad_in_a_row` argument, also of `export_jsonl`). A temporary failure (HTTP
+429 or 5xx, no answer) is tried again, then raises. Any other HTTP error raises.
+Both generators stream, so memory stays flat.
 
 ## export_jsonl
 

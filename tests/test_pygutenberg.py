@@ -309,9 +309,17 @@ def _head(label):
     ("text/plain", _head(b"UTF-8") + CP1252, QUOTE),
     ("text/plain", UTF8 * 5 + b"\xff", QUOTE * 5 + "\ufffd"),
     ("text/plain; charset=iso-8859-1", _head(b"UTF-8") + UTF8 * 5 + b"\x92", QUOTE * 5 + "\ufffd"),
+    ("text/plain", b"Caf\xc3\xa9 \xff", "Caf\u00e9 \ufffd"),
+    ("text/plain", b"\x93Voil\xe0,\x94 she said, \x91d\xe9j\xe0 vu\x92 \x96 \xe9l\xe8ve.",
+     "\u201cVoil\u00e0,\u201d she said, \u2018d\u00e9j\u00e0 vu\u2019 \u2013 \u00e9l\u00e8ve."),
+    ("text/plain; charset=hex", _head(b"hex") + CP1252, QUOTE),
+    ("text/plain; charset=rot13", _head(b"rot13") + UTF8, QUOTE),
+    ("text/plain; charset=zlib", _head(b"zlib") + CP1252, QUOTE),
+    ("text/plain; charset=base64", _head(b"base64") + CP1252, QUOTE),
 ], ids=["utf8", "bom8", "bom16", "cp1252", "latin1-reply", "ascii-reply", "latin1-reply-utf8",
         "latin1-header", "latin1-words", "ascii-header-utf8", "header-first", "reply",
-        "wrong-utf8-header", "one-bad-byte", "one-bad-byte-labelled"])
+        "wrong-utf8-header", "one-bad-byte", "one-bad-byte-labelled", "one-good-one-bad",
+        "cp1252-book", "hex", "rot13", "zlib", "base64"])
 def test_a_text_is_decoded(serve, content_type, body, expected):
     serve(body, content_type)
     assert transport.get_text("https://x/1.txt").endswith(expected)
@@ -417,7 +425,7 @@ def test_a_temporary_failure_is_tried_again(library, tmp_path, fault):
     assert asked == [1, 2, 2, 3, 4, 5]
 
 
-@pytest.mark.parametrize("fault", [429, 503, 403, None], ids=["429", "503", "403", "refused"])
+@pytest.mark.parametrize("fault", [429, 503, 401, None], ids=["429", "503", "401", "refused"])
 def test_a_stopped_export_goes_on_at_the_failed_book(library, tmp_path, fault):
     replies = {2: [404], 4: [fault]}
     catalog, asked = library(replies=replies)
@@ -436,16 +444,35 @@ def test_a_stopped_export_goes_on_at_the_failed_book(library, tmp_path, fault):
     assert asked == [4, 5]
 
 
-def test_a_block_stops_and_skips_nothing(library, tmp_path):
-    replies = {i: [PAGE] for i in range(3, 16)}
+@pytest.mark.parametrize("sign", [403, b"", PAGE], ids=["403", "empty", "page"])
+def test_a_block_stops_and_a_new_run_starts_at_its_first_book(library, tmp_path, sign):
+    replies = {i: [sign] for i in range(3, 16)}
     catalog, asked = library(count=15, replies=replies)
     out = tmp_path / "texts.jsonl"
-    with pytest.raises(RuntimeError, match="10 bad books in a row, from book 3"):
+    with pytest.raises(RuntimeError, match="from book 3.*max_bad_in_a_row"):
         dataset.export_jsonl(str(out), config="texts", source=catalog)
     assert not (tmp_path / "texts.jsonl.skipped").exists()
 
     replies.clear()
+    asked.clear()
     assert dataset.export_jsonl(str(out), config="texts", source=catalog) == 15
+    assert asked[0] == 3
+
+
+def test_the_block_limit_of_an_export_can_be_raised(library, tmp_path):
+    catalog, _ = library(count=15, replies={i: [PAGE] for i in range(2, 14)})
+    out = str(tmp_path / "texts.jsonl")
+    with pytest.raises(RuntimeError):
+        dataset.export_jsonl(out, config="texts", source=catalog)
+    assert dataset.export_jsonl(out, config="texts", source=catalog, max_bad_in_a_row=20) == 3
+
+
+@pytest.mark.parametrize("gone", [404, 410])
+def test_missing_books_in_a_row_are_not_a_block(library, tmp_path, gone):
+    catalog, _ = library(count=15, replies={i: [gone] for i in range(2, 14)})
+    out = tmp_path / "texts.jsonl"
+    assert dataset.export_jsonl(str(out), config="texts", source=catalog) == 3
+    assert len((tmp_path / "texts.jsonl.skipped").read_text().splitlines()) == 12
 
 
 def test_a_limit_counts_the_records_of_an_earlier_run(library, tmp_path):
