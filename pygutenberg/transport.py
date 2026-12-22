@@ -14,10 +14,13 @@ normal use.  A polite process-global throttle separates requests.
 from __future__ import annotations
 
 import codecs
+import logging
 import re
 import time
 from email.message import Message
 from typing import Any, Dict, Iterator, Optional
+
+LOG = logging.getLogger(__name__)
 
 GUTENDEX_URL = "https://gutendex.com"
 CONTENT_URL = "https://www.gutenberg.org"
@@ -120,46 +123,94 @@ def get_json(path: str, params: Optional[Dict[str, Any]] = None) -> Any:
     return resp.json()
 
 
-def _charset_of(name: str) -> Optional[str]:
-    try:
-        return codecs.lookup(name).name
-    except LookupError:
+class BadTextError(ValueError):
+    """The reply for a book is empty or an HTML page."""
+
+
+def _codec(label: Optional[str]) -> Optional[str]:
+    """The codec for a charset label, or None when the label is unknown.
+
+    As browsers do, ASCII and ISO-8859-1 are read as Windows-1252: files with
+    those labels hold its curly quotes.
+    """
+    if not label:
         return None
+    label = label.strip().lower()
+    if "utf-8" in label:
+        return "utf-8"
+    if "latin-1" in label or "latin1" in label:
+        return "cp1252"
+    try:
+        name = codecs.lookup(label.split()[0]).name
+    except (LookupError, IndexError):
+        return None
+    return "cp1252" if name in ("ascii", "iso8859-1") else name
 
 
-def _decode(content: bytes, declared: Optional[str], first: str) -> str:
+#: A text is UTF-8 with bad bytes, and not another encoding, when it has at
+#: most one bad sequence for each this many good non-ASCII characters. In a
+#: single-byte encoding the non-ASCII bytes almost never form UTF-8, so such a
+#: text has about no good character and far more bad ones.
+_GOOD_PER_BAD = 10
+
+
+def _decode(content: bytes, reply: Optional[str], url: str) -> str:
     """Decode a book body.
 
-    The charset of the reply wins. Without one: *first* (UTF-8), then the
-    charset that the header of the file names, then Latin-1.
+    In order: a byte order mark; the charset that the Gutenberg header in the
+    text names; strict UTF-8; the charset of the reply; Windows-1252. A text
+    that is UTF-8 by its bytes stays UTF-8, whatever a label says.
     """
-    if declared and _charset_of(declared):
-        return content.decode(declared, "replace")
-    named = re.search(r"^Character set encoding:[ \t]*([\w.:-]+)",
-                      content[:4096].decode("latin-1"), re.M | re.I)
-    for name in (first, named and _charset_of(named.group(1))):
-        if not name:
-            continue
-        try:
-            return content.decode("utf-8-sig" if _charset_of(name) == "utf-8" else name)
-        except UnicodeDecodeError:
-            pass
-    return content.decode("latin-1")
+    for mark, name in ((codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16"),
+                       (codecs.BOM_UTF16_BE, "utf-16")):
+        if content.startswith(mark):
+            return content.decode(name, "replace")
+
+    line = re.search(r"^Character set encoding:[ \t]*([^\r\n]+)",
+                     content[:8192].decode("latin-1"), re.M | re.I)
+    header = line.group(1).strip() if line else None
+    text = content.decode("utf-8", "replace")
+    bad = text.count("\ufffd") - content.count("\ufffd".encode())
+    good = sum(char > "\x7f" for char in text) - text.count("\ufffd")
+
+    used = None
+    if not (good and bad * _GOOD_PER_BAD <= good):
+        for label in (header, None if bad else "utf-8", reply):
+            name = _codec(label)
+            if not name:
+                continue
+            try:
+                text, used = content.decode(name), name
+                break
+            except UnicodeDecodeError:
+                pass
+        else:
+            text, used = content.decode("cp1252", "replace"), "cp1252"
+    else:
+        used = "utf-8"
+
+    overruled = [label for label in (header, reply)
+                 if _codec(label) not in (None, used)
+                 # pure ASCII reads the same under every label
+                 and not content.isascii()]
+    if overruled:
+        LOG.warning("%s: read as %s, not as the named %s", url, used,
+                    " or ".join(overruled))
+    return text
 
 
-def get_text(url: str, encoding: str = "utf-8") -> str:
+def get_text(url: str) -> str:
     """GET a full plain-text resource (a book body) as decoded text.
 
     Args:
         url: Absolute ``text/plain`` URL.
-        encoding: The encoding to try first when the reply names none.
 
     Returns:
         The decoded text body.
 
     Raises:
         requests.HTTPError: on non-2xx HTTP responses.
-        ValueError: when the reply is empty or an HTML page.
+        BadTextError: when the reply is empty or an HTML page.
     """
     _throttle()
     session = get_session()
@@ -167,11 +218,14 @@ def get_text(url: str, encoding: str = "utf-8") -> str:
     resp.raise_for_status()
     header = Message()
     header["content-type"] = resp.headers.get("content-type", "")
-    if header.get_content_type() == "text/html" and "content-type" in resp.headers:
-        raise ValueError(f"{url} gave an HTML page, not a text")
     if not resp.content.strip():
-        raise ValueError(f"{url} gave an empty reply")
-    return _decode(resp.content, header.get_content_charset(), encoding)
+        raise BadTextError(f"{url} gave an empty reply")
+    text = _decode(resp.content, header.get_content_charset(), url)
+    start = text[:200].lstrip().lower()
+    if ("content-type" in resp.headers and header.get_content_type() == "text/html") \
+            or start.startswith(("<!doctype", "<html")):
+        raise BadTextError(f"{url} gave an HTML page, not a text")
+    return text
 
 
 def stream_chunks(url: str, chunk_size: int = 65536) -> Iterator[bytes]:

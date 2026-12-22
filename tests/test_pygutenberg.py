@@ -252,6 +252,7 @@ def serve(monkeypatch):
 
         monkeypatch.setattr(transport, "get_session", _Session)
         monkeypatch.setattr(transport, "_min_delay", 0.0)
+        monkeypatch.setattr(dataset, "_RETRY_WAITS", (0, 0), raising=False)
         return calls
 
     return _serve
@@ -282,22 +283,50 @@ def test_a_page_is_not_cached_as_the_catalog(serve, tmp_path, monkeypatch):
     assert [r.id for r in bulk.stream_catalog(use_cache=True)] == [84]
 
 
-@pytest.mark.parametrize("content_type,body", [
-    ("text/plain", "Café".encode("utf-8")),
-    ("text/plain", "\ufeffCafé".encode("utf-8")),
-    ("text/plain", "Café".encode("latin-1")),
-    ("text/plain; charset=iso-8859-1", "Café".encode("latin-1")),
-    ("text/plain", "Character set encoding: CP850\nCafé".encode("cp850")),
-    ("text/plain", "Character set encoding: ISO Latin-1\nCafé".encode("latin-1")),
-])
-def test_a_text_is_decoded(serve, content_type, body):
+# Bytes as the codecs write them: "“Café” — naïve" and longer.
+QUOTE = "\u201cCaf\u00e9\u201d \u2014 na\u00efve"
+CP1252 = b"\x93Caf\xe9\x94 \x97 na\xefve"
+UTF8 = b"\xe2\x80\x9cCaf\xc3\xa9\xe2\x80\x9d \xe2\x80\x94 na\xc3\xafve"
+
+
+def _head(label):
+    return b"Character set encoding: " + label + b"\r\n\r\n"
+
+
+@pytest.mark.parametrize("content_type,body,expected", [
+    ("text/plain", UTF8, QUOTE),
+    ("text/plain", b"\xef\xbb\xbf" + UTF8, QUOTE),
+    ("text/plain; charset=utf-8", b"\xff\xfeC\x00a\x00f\x00\xe9\x00", "Caf\u00e9"),
+    ("text/plain", CP1252, QUOTE),
+    ("text/plain; charset=iso-8859-1", CP1252, QUOTE),
+    ("text/plain; charset=us-ascii", UTF8, QUOTE),
+    ("text/plain; charset=iso-8859-1", UTF8, QUOTE),
+    ("text/plain", _head(b"ISO-8859-1") + CP1252, QUOTE),
+    ("text/plain", _head(b"ISO Latin-1") + CP1252, QUOTE),
+    ("text/plain", _head(b"ASCII") + UTF8, QUOTE),
+    ("text/plain; charset=utf-8", _head(b"CP850") + b"Caf\x82", "Caf\u00e9"),
+    ("text/plain; charset=koi8-r", b"\xed\xc9\xd2", "\u041c\u0438\u0440"),
+    ("text/plain", _head(b"UTF-8") + CP1252, QUOTE),
+    ("text/plain", UTF8 * 5 + b"\xff", QUOTE * 5 + "\ufffd"),
+    ("text/plain; charset=iso-8859-1", _head(b"UTF-8") + UTF8 * 5 + b"\x92", QUOTE * 5 + "\ufffd"),
+], ids=["utf8", "bom8", "bom16", "cp1252", "latin1-reply", "ascii-reply", "latin1-reply-utf8",
+        "latin1-header", "latin1-words", "ascii-header-utf8", "header-first", "reply",
+        "wrong-utf8-header", "one-bad-byte", "one-bad-byte-labelled"])
+def test_a_text_is_decoded(serve, content_type, body, expected):
     serve(body, content_type)
-    assert transport.get_text("https://x/1.txt").endswith("Café")
+    assert transport.get_text("https://x/1.txt").endswith(expected)
+
+
+def test_an_overruled_charset_is_logged_once(serve, caplog):
+    serve(UTF8, "text/plain; charset=iso-8859-1")
+    transport.get_text("https://x/1.txt")
+    assert [r for r in caplog.records if "not as the named" in r.message].__len__() == 1
 
 
 @pytest.mark.parametrize("content_type,body", [
     ("text/html; charset=utf-8", PAGE), ("text/plain", b""),
-], ids=["page", "empty"])
+    ("text/plain", PAGE), ("", b"\xef\xbb\xbf \n<!DOCTYPE html><p>blocked</p>"),
+], ids=["page", "empty", "page-as-text", "page-without-type"])
 def test_a_reply_that_is_not_a_text_raises(serve, content_type, body):
     serve(body, content_type)
     with pytest.raises(ValueError):
@@ -328,9 +357,105 @@ def test_a_failed_text_export_raises_and_keeps_the_old_file(
     out = tmp_path / "texts.jsonl"
     out.write_text("old\n")
     serve(body, "text/html", status)
-    with pytest.raises((requests.HTTPError, ValueError)):
+    with pytest.raises((requests.HTTPError, RuntimeError)):
         dataset.export_jsonl(str(out), config="texts", source=catalog_csv)
     assert out.read_text() == "old\n"
+
+
+@pytest.fixture
+def library(monkeypatch, tmp_path):
+    """A catalog of *count* books; ``replies[id]`` is a list of statuses or bodies."""
+    def _library(count=5, replies=None):
+        catalog = tmp_path / "c.csv"
+        catalog.write_text("Text#,Type,Title,Language\n"
+                           + "".join(f"{i},Text,T{i},en\n" for i in range(1, count + 1)))
+        replies = replies or {}
+        asked = []
+
+        class _Session:
+            def get(self, url, **kwargs):
+                book_id = int(url.rsplit("pg", 1)[1].split(".")[0])
+                asked.append(book_id)
+                queue = replies.get(book_id, [b"text"])
+                reply = queue.pop(0) if len(queue) > 1 else queue[0]
+                if reply is None:
+                    raise requests.ConnectionError("refused")
+                response = requests.Response()
+                response.url = url
+                response.status_code = reply if isinstance(reply, int) else 200
+                response._content = b"" if isinstance(reply, int) else reply
+                response._content_consumed = True
+                response.headers["Content-Type"] = "text/plain"
+                return response
+
+        monkeypatch.setattr(transport, "get_session", _Session)
+        monkeypatch.setattr(transport, "_min_delay", 0.0)
+        monkeypatch.setattr(dataset, "_RETRY_WAITS", (0, 0), raising=False)
+        return str(catalog), asked
+
+    return _library
+
+
+def _ids(path):
+    return [json.loads(line)["id"] for line in path.read_text().splitlines()]
+
+
+@pytest.mark.parametrize("fault", [404, 410, b"", PAGE], ids=["404", "410", "empty", "page"])
+def test_a_book_that_is_bad_for_good_is_skipped_and_listed(library, tmp_path, caplog, fault):
+    catalog, _ = library(replies={2: [fault]})
+    out = tmp_path / "texts.jsonl"
+    assert dataset.export_jsonl(str(out), config="texts", source=catalog) == 4
+    assert _ids(out) == [1, 3, 4, 5]
+    assert (tmp_path / "texts.jsonl.skipped").read_text().split("\t")[0] == "2"
+    assert "skipped book 2" in caplog.text and "skipped 1 books" in caplog.text
+
+
+@pytest.mark.parametrize("fault", [429, 503, None], ids=["429", "503", "refused"])
+def test_a_temporary_failure_is_tried_again(library, tmp_path, fault):
+    catalog, asked = library(replies={2: [fault, b"text"]})
+    assert dataset.export_jsonl(str(tmp_path / "t.jsonl"), config="texts", source=catalog) == 5
+    assert asked == [1, 2, 2, 3, 4, 5]
+
+
+@pytest.mark.parametrize("fault", [429, 503, 403, None], ids=["429", "503", "403", "refused"])
+def test_a_stopped_export_goes_on_at_the_failed_book(library, tmp_path, fault):
+    replies = {2: [404], 4: [fault]}
+    catalog, asked = library(replies=replies)
+    out = tmp_path / "texts.jsonl"
+    out.write_text("old\n")
+    with pytest.raises((requests.HTTPError, requests.ConnectionError)):
+        dataset.export_jsonl(str(out), config="texts", source=catalog)
+    assert out.read_text() == "old\n"
+    with open(f"{out}.texts.part", "a") as fh:
+        fh.write('{"id": 4, "te')  # a torn line
+
+    replies[4] = [b"text"]
+    asked.clear()
+    assert dataset.export_jsonl(str(out), config="texts", source=catalog) == 4
+    assert _ids(out) == [1, 3, 4, 5]
+    assert asked == [4, 5]
+
+
+def test_a_block_stops_and_skips_nothing(library, tmp_path):
+    replies = {i: [PAGE] for i in range(3, 16)}
+    catalog, asked = library(count=15, replies=replies)
+    out = tmp_path / "texts.jsonl"
+    with pytest.raises(RuntimeError, match="10 bad books in a row, from book 3"):
+        dataset.export_jsonl(str(out), config="texts", source=catalog)
+    assert not (tmp_path / "texts.jsonl.skipped").exists()
+
+    replies.clear()
+    assert dataset.export_jsonl(str(out), config="texts", source=catalog) == 15
+
+
+def test_a_limit_counts_the_records_of_an_earlier_run(library, tmp_path):
+    replies = {3: [503]}
+    catalog, _ = library(replies=replies)
+    out = str(tmp_path / "texts.jsonl")
+    with pytest.raises(requests.HTTPError):
+        dataset.export_jsonl(out, config="texts", source=catalog, limit=4)
+    replies.clear()
+    assert dataset.export_jsonl(out, config="texts", source=catalog, limit=4) == 4
 
 
 def test_a_book_with_no_text_is_skipped(serve, catalog_csv):

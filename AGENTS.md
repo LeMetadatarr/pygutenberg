@@ -75,6 +75,6 @@ The catalog dump (~21 MB CSV, ~75k rows) and any future `.gz`/RDF dump are
 - `get_book` queries Gutendex `?ids=<id>` and raises `KeyError` on an empty result.
 - Throttling and the shared session are process-global module state in
   `transport.py` (`set_delay`/`reset_session`/`use_requests`).
-- The `texts` dataset config downloads each body over HTTP and silently skips
-  books whose text fetch fails.
+- The `texts` dataset config downloads each body over HTTP. It skips and logs a
+  book that is bad for good, and raises on a temporary failure after retries.
 - No `.github/workflows/` yet — wiring to gh-automations is a TODO (see TODO.md).
