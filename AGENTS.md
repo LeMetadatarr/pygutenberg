@@ -1,80 +1,36 @@
-# AGENTS.md — pygutenberg
+# pygutenberg
 
-Python client for Project Gutenberg. Metadata comes from the open Gutendex JSON
-API (`https://gutendex.com`, no key); full text and the bulk catalog dump come
-from `gutenberg.org`. Typed dataclasses, a shared `unblock_requests` transport,
-memory-safe bulk streaming, and `books` / `texts` dataset configs.
+Python client for Project Gutenberg: Gutendex for records, `gutenberg.org` for the catalog file and book text.
 
-## Setup
+## Map
+
+| Path | Holds |
+| :--- | :--- |
+| `pygutenberg/book.py` | Search, lookup, text |
+| `pygutenberg/bulk.py` | Catalog stream and cache |
+| `pygutenberg/models.py` | `Book`, `Person`, `SearchResult` |
+| `pygutenberg/transport.py` | Session and delay |
+| `pygutenberg/dataset.py` | `books` and `texts` export |
+| `pygutenberg/ids.py` | External ID dict and URL parser |
+| `tests/` | Tests and fixtures |
+| `docs/fixtures/` | Responses for the examples of the docs |
+
+## Commands
 
 ```bash
-pip install -e .              # requests + unblock_requests
-pip install -e ".[test]"      # adds pytest
-pip install -e ".[dataset]"   # adds the Hugging Face datasets lib
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow -e ".[test]"
+pytest -m "not live"
+git clone https://github.com/LeMetadatarr/.github ../.github  # once
+python ../.github/scripts/check_examples.py
 ```
 
-Pure Python, requires Python >= 3.8.
+The examples of the README and `docs/` are checked by the shared checker in [LeMetadatarr/.github](https://github.com/LeMetadatarr/.github). CI calls it in `.github/workflows/docs.yml`.
 
-## Test
+## Rules
 
-```bash
-pytest -m 'not live'   # offline, fixture-backed (tests/fixtures/)
-pytest -m live         # one live smoke check against the network
-```
-
-Offline tests read CSV/text fixtures under `tests/fixtures/`; no network. The
-single `live`-marked test fetches one book's metadata and full text.
-
-## Lint/Typecheck
-
-None configured. Source uses `from __future__ import annotations` and `typing`.
-
-## Layout
-
-- `pygutenberg/__init__.py` — public API surface.
-- `pygutenberg/transport.py` — shared `CloudflareSession`, throttle (`set_delay`),
-  `get_json`, `get_text`, and `stream_lines` / `open_stream` for memory-safe dumps.
-- `pygutenberg/models.py` — `Book`, `Person`, `SearchResult` dataclasses (each with
-  `as_dict` + `from_api`).
-- `pygutenberg/book.py` — `search`, `get_book`, `find_book`, `iter_books`,
-  `get_text`, `strip_gutenberg_boilerplate`.
-- `pygutenberg/bulk.py` — `stream_catalog` (row-by-row CSV stream), `CatalogRow`,
-  cached `download_catalog` / `cache_dir`.
-- `pygutenberg/ids.py` — `book_to_extra` / `id_from_url`; canonical `gutenberg_id`
-  anchor; produces a flat `str -> str` dict of namespaced external IDs for
-  cross-referencing entities across data sources.
-- `pygutenberg/dataset.py` — `books` / `texts` configs, `export_jsonl`, HF generators.
-- `pygutenberg/_clean.py` — internal string/number helpers.
-- `examples/` — runnable scripts; `docs/` — usage docs; `PROVENANCE.md` — sources/licensing.
-
-## Memory safety
-
-The catalog dump (~21 MB CSV, ~75k rows) and any future `.gz`/RDF dump are
-**streamed** — `stream_catalog` yields one `CatalogRow` at a time via
-`csv.DictReader` over a line iterator; `.gz` is inflated incrementally with
-`gzip.GzipFile` over a streaming byte reader. Never load a dump whole. Use
-`limit=` for smoke runs and wrap catalogue-scale work in `tools/cap`
-(`CAP_MEM=3G CAP_TIME=...`).
-
-## Conventions (org hard rules)
-
-- Branches: work on `dev`, stable on `master`. Never use `main`. `dev` is the
-  GitHub default branch.
-- Never edit `pygutenberg/version.py`; gh-automations bumps semver from
-  conventional-commit prefixes.
-- New repos are private by default.
-- Commit identity: JarbasAi <jarbasai@mailfence.com>.
-- Reference `OpenVoiceOS/gh-automations` reusable workflows at `@dev`.
-- No Neon / `neon-*` references.
-- No meta-commentary in code/docs/commits/PRs.
-
-## Gotchas
-
-- `text_url` prefers a UTF-8 `text/plain` format from the metadata, else falls
-  back to the deterministic `cache/epub/<id>/pg<id>.txt` path.
-- `get_book` queries Gutendex `?ids=<id>` and raises `KeyError` on an empty result.
-- Throttling and the shared session are process-global module state in
-  `transport.py` (`set_delay`/`reset_session`/`use_requests`).
-- The `texts` dataset config downloads each body over HTTP. It skips and logs a
-  bad book, and raises on a block or on a temporary failure after retries.
-- No `.github/workflows/` yet — wiring to gh-automations is a TODO (see TODO.md).
+- Never hold the whole catalog in memory: `stream_catalog` yields one row at a time.
+- Tests marked `live` use the network. All other tests and the docs checks do not.
+- A model change changes the table in `docs/metadata.md`.
+- Never edit `pygutenberg/version.py` or `CHANGELOG.md`. The release workflows write them.
