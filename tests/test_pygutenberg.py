@@ -3,9 +3,12 @@
 Run everything offline:        pytest -m 'not live'
 Run only the live smoke check: pytest -m live
 """
+import gzip
 import json
+from types import SimpleNamespace
 
 import pytest
+import requests
 
 import pygutenberg as g
 from pygutenberg import bulk, dataset, transport
@@ -220,3 +223,116 @@ def test_live_metadata_and_text():
     text = g.get_text(b, strip=True)
     assert len(text) > 10000
     assert "PROJECT GUTENBERG" not in text[:200].upper()
+
+
+# --------------------------------------------------------------------------- #
+# replies that are not the data asked for
+# --------------------------------------------------------------------------- #
+
+CATALOG = b"Text#,Type,Title,Language\n84,Text,Frankenstein,en\n"
+PAGE = b"<html>\n<body>blocked</body>\n</html>\n"
+
+
+@pytest.fixture
+def serve(monkeypatch):
+    """Answer every request with one reply; give the keyword arguments back."""
+    def _serve(body, content_type="", status=200):
+        calls = []
+
+        class _Session:
+            def get(self, url, **kwargs):
+                calls.append(kwargs)
+                response = requests.Response()
+                response.status_code, response.url = status, url
+                response._content, response._content_consumed = body, True
+                response.raw = SimpleNamespace()
+                if content_type:
+                    response.headers["Content-Type"] = content_type
+                return response
+
+        monkeypatch.setattr(transport, "get_session", _Session)
+        monkeypatch.setattr(transport, "_min_delay", 0.0)
+        return calls
+
+    return _serve
+
+
+def test_a_gzip_catalog_is_read_from_a_url(serve):
+    rows = "".join(f"{i},Text,Title {i * 7919 % 100003},en\n" for i in range(20000))
+    serve(gzip.compress(("Text#,Type,Title,Language\n" + rows).encode()))
+    assert sum(1 for _ in bulk.stream_catalog(source="https://x/c.csv.gz")) == 20000
+
+
+@pytest.mark.parametrize("body", [PAGE, b""], ids=["page", "empty"])
+def test_a_reply_that_is_not_the_catalog_raises(serve, body):
+    serve(body)
+    with pytest.raises(ValueError, match="Text#"):
+        list(bulk.stream_catalog())
+
+
+def test_a_page_is_not_cached_as_the_catalog(serve, tmp_path, monkeypatch):
+    monkeypatch.setenv("PYGUTENBERG_CACHE", str(tmp_path))
+    serve(PAGE)
+    with pytest.raises(ValueError, match="catalog"):
+        bulk.download_catalog()
+    assert list(tmp_path.iterdir()) == []
+
+    (tmp_path / "pg_catalog.csv").write_bytes(PAGE)  # a cache an older run left
+    serve(CATALOG)
+    assert [r.id for r in bulk.stream_catalog(use_cache=True)] == [84]
+
+
+@pytest.mark.parametrize("content_type,body", [
+    ("text/plain", "Café".encode("utf-8")),
+    ("text/plain", "\ufeffCafé".encode("utf-8")),
+    ("text/plain", "Café".encode("latin-1")),
+    ("text/plain; charset=iso-8859-1", "Café".encode("latin-1")),
+    ("text/plain", "Character set encoding: CP850\nCafé".encode("cp850")),
+    ("text/plain", "Character set encoding: ISO Latin-1\nCafé".encode("latin-1")),
+])
+def test_a_text_is_decoded(serve, content_type, body):
+    serve(body, content_type)
+    assert transport.get_text("https://x/1.txt").endswith("Café")
+
+
+@pytest.mark.parametrize("content_type,body", [
+    ("text/html; charset=utf-8", PAGE), ("text/plain", b""),
+], ids=["page", "empty"])
+def test_a_reply_that_is_not_a_text_raises(serve, content_type, body):
+    serve(body, content_type)
+    with pytest.raises(ValueError):
+        g.get_text(84)
+
+
+@pytest.mark.parametrize("call", [
+    lambda: g.search("x"), lambda: g.find_book(84), lambda: list(g.iter_books()),
+])
+def test_json_without_results_raises(serve, call):
+    serve(b'{"detail": "blocked"}', "application/json")
+    with pytest.raises(ValueError, match="results"):
+        call()
+
+
+def test_every_request_has_a_timeout(serve):
+    calls = serve(CATALOG, "text/plain")
+    transport.get_text("https://x/1.txt")
+    list(transport.stream_lines("https://x/c.csv"))
+    serve_json = serve(b'{"results": []}', "application/json")
+    g.search("x")
+    assert all(c.get("timeout") for c in calls + serve_json)
+
+
+@pytest.mark.parametrize("status,body", [(503, b"busy"), (200, PAGE)], ids=["503", "page"])
+def test_a_failed_text_export_raises_and_keeps_the_old_file(
+        serve, tmp_path, catalog_csv, status, body):
+    out = tmp_path / "texts.jsonl"
+    out.write_text("old\n")
+    serve(body, "text/html", status)
+    with pytest.raises((requests.HTTPError, ValueError)):
+        dataset.export_jsonl(str(out), config="texts", source=catalog_csv)
+    assert out.read_text() == "old\n"
+
+
+def test_a_book_with_no_text_is_skipped(serve, catalog_csv):
+    serve(b"", status=404)
+    assert list(dataset.iter_texts_dataset(source=catalog_csv)) == []

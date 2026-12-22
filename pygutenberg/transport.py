@@ -13,7 +13,10 @@ normal use.  A polite process-global throttle separates requests.
 """
 from __future__ import annotations
 
+import codecs
+import re
 import time
+from email.message import Message
 from typing import Any, Dict, Iterator, Optional
 
 GUTENDEX_URL = "https://gutendex.com"
@@ -30,6 +33,8 @@ _session: Optional[Any] = None
 _last_request: float = 0.0
 _min_delay: float = 0.5
 _force_requests: bool = False
+#: Seconds to wait for the server to connect or to send data.
+_TIMEOUT = 60
 
 
 def set_delay(seconds: float) -> None:
@@ -110,9 +115,36 @@ def get_json(path: str, params: Optional[Dict[str, Any]] = None) -> Any:
         url = path
     else:
         url = f"{GUTENDEX_URL}/{path.lstrip('/')}"
-    resp = session.get(url, params=params)
+    resp = session.get(url, params=params, timeout=_TIMEOUT)
     resp.raise_for_status()
     return resp.json()
+
+
+def _charset_of(name: str) -> Optional[str]:
+    try:
+        return codecs.lookup(name).name
+    except LookupError:
+        return None
+
+
+def _decode(content: bytes, declared: Optional[str], first: str) -> str:
+    """Decode a book body.
+
+    The charset of the reply wins. Without one: *first* (UTF-8), then the
+    charset that the header of the file names, then Latin-1.
+    """
+    if declared and _charset_of(declared):
+        return content.decode(declared, "replace")
+    named = re.search(r"^Character set encoding:[ \t]*([\w.:-]+)",
+                      content[:4096].decode("latin-1"), re.M | re.I)
+    for name in (first, named and _charset_of(named.group(1))):
+        if not name:
+            continue
+        try:
+            return content.decode("utf-8-sig" if _charset_of(name) == "utf-8" else name)
+        except UnicodeDecodeError:
+            pass
+    return content.decode("latin-1")
 
 
 def get_text(url: str, encoding: str = "utf-8") -> str:
@@ -120,17 +152,37 @@ def get_text(url: str, encoding: str = "utf-8") -> str:
 
     Args:
         url: Absolute ``text/plain`` URL.
-        encoding: Fallback decode encoding (gutenberg.org serves UTF-8).
+        encoding: The encoding to try first when the reply names none.
 
     Returns:
         The decoded text body.
+
+    Raises:
+        requests.HTTPError: on non-2xx HTTP responses.
+        ValueError: when the reply is empty or an HTML page.
     """
     _throttle()
     session = get_session()
-    resp = session.get(url)
+    resp = session.get(url, timeout=_TIMEOUT)
     resp.raise_for_status()
-    resp.encoding = resp.encoding or encoding
-    return resp.text
+    header = Message()
+    header["content-type"] = resp.headers.get("content-type", "")
+    if header.get_content_type() == "text/html" and "content-type" in resp.headers:
+        raise ValueError(f"{url} gave an HTML page, not a text")
+    if not resp.content.strip():
+        raise ValueError(f"{url} gave an empty reply")
+    return _decode(resp.content, header.get_content_charset(), encoding)
+
+
+def stream_chunks(url: str, chunk_size: int = 65536) -> Iterator[bytes]:
+    """Stream the body of a URL in blocks, never whole in memory."""
+    _throttle()
+    session = get_session()
+    resp = session.get(url, stream=True, timeout=_TIMEOUT)
+    resp.raise_for_status()
+    for chunk in resp.iter_content(chunk_size=chunk_size):
+        if chunk:
+            yield chunk
 
 
 def stream_lines(url: str, chunk_size: int = 65536) -> Iterator[bytes]:
@@ -147,14 +199,8 @@ def stream_lines(url: str, chunk_size: int = 65536) -> Iterator[bytes]:
     Yields:
         Successive lines as ``bytes`` (newline stripped).
     """
-    _throttle()
-    session = get_session()
-    resp = session.get(url, stream=True)
-    resp.raise_for_status()
     buffer = b""
-    for chunk in resp.iter_content(chunk_size=chunk_size):
-        if not chunk:
-            continue
+    for chunk in stream_chunks(url, chunk_size):
         buffer += chunk
         while b"\n" in buffer:
             line, buffer = buffer.split(b"\n", 1)
@@ -171,7 +217,7 @@ def open_stream(url: str):
     """
     _throttle()
     session = get_session()
-    resp = session.get(url, stream=True)
+    resp = session.get(url, stream=True, timeout=_TIMEOUT)
     resp.raise_for_status()
     resp.raw.decode_content = True
     return resp

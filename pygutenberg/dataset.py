@@ -15,7 +15,10 @@ Both are exposed as Python generators, a JSONL exporter, and Hugging Face
 from __future__ import annotations
 
 import json
+import os
 from typing import Dict, Iterator, Optional
+
+import requests
 
 from pygutenberg import book as _book
 from pygutenberg import bulk
@@ -44,8 +47,8 @@ def iter_texts_dataset(*, limit: Optional[int] = None,
     """Yield ``texts`` config records (metadata + full stripped body).
 
     Only ``Text`` ebooks are included; the body is fetched from each book's
-    plain-text URL and the PG boilerplate is stripped.  Books whose text fails
-    to download are skipped.
+    plain-text URL and the PG boilerplate is stripped.  A book with no text
+    (HTTP 404) is skipped; every other failure raises.
 
     Args:
         limit: Cap the number of emitted records (smoke tests).
@@ -61,7 +64,9 @@ def iter_texts_dataset(*, limit: Optional[int] = None,
             continue
         try:
             text = _book.get_text(row.id, strip=True)
-        except Exception:
+        except requests.HTTPError as exc:
+            if exc.response is None or exc.response.status_code != 404:
+                raise
             continue
         if not text:
             continue
@@ -98,11 +103,13 @@ def export_jsonl(path: str, *, config: str = "books", limit: Optional[int] = Non
         gen = iter_texts_dataset(limit=limit, source=source, use_cache=use_cache)
 
     written = 0
-    with open(path, "w", encoding="utf-8") as fh:
+    part = f"{path}.part"
+    with open(part, "w", encoding="utf-8") as fh:
         for rec in gen:
             fh.write(json.dumps(rec, ensure_ascii=False))
             fh.write("\n")
             written += 1
+    os.replace(part, path)
     return written
 
 
