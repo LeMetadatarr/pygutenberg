@@ -7,7 +7,7 @@ verify: python ../.github/scripts/check_examples.py
 see: metadata.md
 -->
 
-Project Gutenberg publishes its catalog as one CSV file, `pg_catalog.csv`, with one row for each ebook. pygutenberg reads it one row at a time.
+Project Gutenberg publishes its catalog as one CSV file, `pg_catalog.csv`, with one row for each ebook. pygutenberg reads it one row at a time. With `curl_cffi` installed, the session loads the whole reply into memory first. `use_requests(True)` keeps the download in small blocks.
 
 ## Example
 
@@ -47,11 +47,11 @@ A row has `id`, `type`, `issued`, `title`, `language`, `authors`, `subjects`, `l
 
 The cache is `PYGUTENBERG_CACHE`, or else `$XDG_CACHE_HOME/pygutenberg`, or else `~/.cache/pygutenberg`. The saved file does not expire. Use `force=True` to get it again.
 
-An HTTP error raises `requests.HTTPError`. A reply that is not the CSV file gives rows with `id` 0 and no error ([issue 13](https://github.com/LeMetadatarr/pygutenberg/issues/13)). `limit` counts rows of all types.
+An HTTP error raises `requests.HTTPError`, and a bot challenge page raises `RuntimeError`. A reply that is not the CSV file gives rows with `id` 0 and no error ([issue 13](https://github.com/LeMetadatarr/pygutenberg/issues/13)). `limit` counts rows of all types. For `texts`, it counts the rows that are written.
 
 ## The texts config
 
-`texts` downloads one file from the main site for each book,.
+`texts` downloads one file from the main site for each book.
 
 It skips a book without a message when its download fails, so a block looks like missing books. `languages` is compared with the whole `language` value: `{"en"}` does not select a row with `en; fr`.
 
