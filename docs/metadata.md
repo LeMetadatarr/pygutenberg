@@ -63,6 +63,10 @@ print(pygutenberg.id_from_url("https://www.gutenberg.org/ebooks/1342"))
 | :--- | :--- |
 | An HTTP error | `requests.HTTPError`. There is no retry, except the opt-in for 429 below |
 | An unknown ID | `KeyError` from `get_book`, `None` from `find_book` |
+| A bot challenge page | `RuntimeError` |
+| A search with no match | A `SearchResult` with `count` 0 and no books |
+
+So `[]` or `None` means no match, and a failed request raises. `iter_books` can raise after it gave some books.
 
 The client waits 0.5 seconds between requests. `set_delay(seconds)` changes it. The requests have no timeout, and there is no option for one.
 

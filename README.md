@@ -21,7 +21,7 @@ The `gutenberg` package on PyPI is a different project, by another author.
 - "If you want to download many books manually or using an automated download software, download them from one of our mirrors, not from the main site." A note says that many books means "more than ~100 per day".
 - "We do not allow large-scale deep-linking to eBook files hosted on our servers."
 
-`get_text` and the `texts` export download from the main site ([issue 11](https://github.com/LeMetadatarr/pygutenberg/issues/11)). For more than a few books, use a mirror, as [Read book text](docs/text.md) shows.
+`get_text` and the `texts` export download from the main site ([issue 11](https://github.com/LeMetadatarr/pygutenberg/issues/11)). Do not call them from an automated program. Use a mirror, as [Read book text](docs/text.md) shows.
 
 **Catalog.** The [robot access page](https://www.gutenberg.org/policy/robot_access.html) says: "The catalog data are granted to the public domain."
 

@@ -47,9 +47,13 @@ A row has `id`, `type`, `issued`, `title`, `language`, `authors`, `subjects`, `l
 
 The cache is `PYGUTENBERG_CACHE`, or else `$XDG_CACHE_HOME/pygutenberg`, or else `~/.cache/pygutenberg`. The saved file does not expire. Use `force=True` to get it again.
 
+An HTTP error raises `requests.HTTPError`. A reply that is not the CSV file gives rows with `id` 0 and no error ([issue 13](https://github.com/LeMetadatarr/pygutenberg/issues/13)). `limit` counts rows of all types.
+
 ## The texts config
 
-`texts` downloads one file from the main site for each book, and skips a book without a message when its download fails. Read the [terms](../README.md#terms) before you use it: it is not a way to get the whole collection. For that, make a mirror.
+`texts` downloads one file from the main site for each book, and the [terms](../README.md#terms) keep that site for human users. Do not run it from an automated program. For the whole collection, make a mirror.
+
+It skips a book without a message when its download fails, so a block looks like missing books. `languages` is compared with the whole `language` value: `{"en"}` does not select a row with `en; fr`.
 
 ---
 [← Read book text](text.md) · [Home](index.md)

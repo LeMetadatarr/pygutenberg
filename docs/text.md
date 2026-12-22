@@ -31,7 +31,9 @@ Chapter 1. A made-up line.
 
 `get_text(book)` takes a `Book` or an ebook number, downloads the file from `www.gutenberg.org` and returns it without the wrapper. `get_text(book, strip=False)` keeps the wrapper. Some old files have no marker lines: then the whole file comes back.
 
-The [terms](../README.md#terms) keep the main site for human users. Use `get_text` for a single book that a person asks for, not for a bulk job.
+The [terms](../README.md#terms) keep the main site for human users. Do not call `get_text` from an automated program. Use a mirror, as below.
+
+A failed download raises: `requests.HTTPError` for an HTTP error, and `RuntimeError` for a bot challenge page.
 
 ## Use a mirror
 
