@@ -64,11 +64,12 @@ print(pygutenberg.id_from_url("https://www.gutenberg.org/ebooks/1342"))
 | An HTTP error | `requests.HTTPError`. There is no retry, except the opt-in for 429 below |
 | An unknown ID | `KeyError` from `get_book`, `None` from `find_book` |
 | A bot challenge page | `RuntimeError` |
+| A Gutendex reply without a list of results | `ValueError` |
 | A search with no match | A `SearchResult` with `count` 0 and no books |
 
 So `[]` or `None` means no match, and a failed request raises. `iter_books` can raise after it gave some books.
 
-The client waits 0.5 seconds between requests. `set_delay(seconds)` changes it. The requests have no timeout, and there is no option for one.
+The client waits 0.5 seconds between requests. `set_delay(seconds)` changes it. Each request has a timeout of 60 seconds, and there is no option to change it.
 
 The session is `unblock_requests.CloudflareSession`, a `requests.Session`, with a Firefox `User-Agent`. It uses `HTTPS_PROXY`. Its environment variables select other routes: `UNBLOCK_REQUESTS_TRANSPORT`, and `UNBLOCK_REQUESTS_PROXY_ON_429=1`, which retries a 429 through rotating proxies (needs `anon_requests`, the extra `anon`). Do not use rotating proxies to get past a block of Project Gutenberg. `use_requests(True)` selects a plain `requests.Session`, and `reset_session()` makes a new session.
 
