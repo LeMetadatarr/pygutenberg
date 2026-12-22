@@ -12,7 +12,7 @@ pygutenberg is not on PyPI. Install it from a clone, as the [README](README.md#i
 
 ## Before you call
 
-- Follow the [terms](README.md#terms). The main website of Project Gutenberg is for human users, so do not call `get_text` or the `texts` export: they request that website. Get text from a mirror, as [Read book text](docs/text.md) shows.
+- Follow the [terms](README.md#terms). The main website of Project Gutenberg is for human users, so do not call `get_text` or the `texts` export: they request that website. Read the text from a mirror of your own, as [Read book text](docs/text.md) shows. When there is no mirror, give the user the page `https://www.gutenberg.org/ebooks/<id>` to open.
 - Outside the United States, a book can be under copyright.
 
 A search asks Gutendex, a free service of another author. Its page asks you to run your own server for long-term use.
@@ -23,7 +23,7 @@ A search asks Gutendex, a free service of another author. Its page asks you to r
 | :--- | :--- |
 | "Find a book by Jules Verne" | `search("Jules Verne")`, then read `result.books` |
 | One book by its number | `get_book(book_id)`, or `find_book(book_id)` when the number can be wrong |
-| "Read me Pride and Prejudice" | `search(...)`, let the user choose, then get the file from a mirror |
+| "Read me Pride and Prejudice" | `search(...)`, let the user choose, then read the file from your mirror |
 
 See [Search books](docs/metadata.md) and [Read book text](docs/text.md).
 
