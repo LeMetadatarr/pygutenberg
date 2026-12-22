@@ -76,10 +76,10 @@ def get_book(book_id: int) -> Book:
         KeyError: if no book with that id exists.
     """
     data = transport.get_json("books/", params={"ids": int(book_id)})
-    results = data.get("results") or []
+    results = SearchResult.from_api(data).books
     if not results:
         raise KeyError(f"no Gutenberg book with id {book_id}")
-    return Book.from_api(results[0])
+    return results[0]
 
 
 def find_book(book_id: int) -> Optional[Book]:

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.0.4a1](https://github.com/LeMetadatarr/pygutenberg/tree/0.0.4a1) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/pygutenberg/compare/0.0.3a2...0.0.4a1)
+
+**Merged pull requests:**
+
+- fix: raise on replies that are not the catalog, a text or a result page [\#16](https://github.com/LeMetadatarr/pygutenberg/pull/16) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
+## [0.0.3a2](https://github.com/LeMetadatarr/pygutenberg/tree/0.0.3a2) (2026-12-22)
+
+[Full Changelog](https://github.com/LeMetadatarr/pygutenberg/compare/0.0.3a1...0.0.3a2)
+
+**Merged pull requests:**
+
+- test: deselect the live tests in a plain pytest run [\#17](https://github.com/LeMetadatarr/pygutenberg/pull/17) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.0.3a1](https://github.com/LeMetadatarr/pygutenberg/tree/0.0.3a1) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/pygutenberg/compare/0.0.2a1...0.0.3a1)
