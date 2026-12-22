@@ -37,8 +37,8 @@ print(pygutenberg.export_jsonl("books.jsonl", source="catalog.csv"))
 | :--- | :--- |
 | `stream_catalog(source=None, limit=None, use_cache=False)` | Yields `CatalogRow`. Without `source` it reads the file from Project Gutenberg |
 | `download_catalog(force=False)` | Saves the file in the cache and returns its path |
-| `iter_books_dataset(limit, source, use_cache)` | Yields each row as a dict |
-| `iter_texts_dataset(limit, source, use_cache, languages, ...)` | Yields each row of type `Text` with its `text` |
+| `iter_books_dataset(limit=None, source=None, use_cache=False)` | Yields each row as a dict |
+| `iter_texts_dataset(limit=None, source=None, use_cache=False, languages=None, ...)` | Yields each row of type `Text` with its `text` |
 | `export_jsonl(path, config="books", ...)` | Writes `books` or `texts` to a JSONL file and returns the count |
 
 `source` is a local path or a URL. Each can end in `.gz`.
@@ -47,7 +47,7 @@ A row has `id`, `type`, `issued`, `title`, `language`, `authors`, `subjects`, `l
 
 The cache is `PYGUTENBERG_CACHE`, or else `$XDG_CACHE_HOME/pygutenberg`, or else `~/.cache/pygutenberg`. The saved file does not expire. Use `force=True` to get it again.
 
-An HTTP error raises `requests.HTTPError`, and a bot challenge page raises `RuntimeError`. A file or reply that is not the catalog CSV raises `ValueError`, and `download_catalog` then keeps the saved file. A `books` export that fails keeps the old file at `path`. `limit` counts rows of all types. For `texts`, it counts the rows that are written.
+An HTTP error raises `requests.HTTPError`, and a bot challenge page raises `ValueError`, or `RuntimeError` with `curl_cffi`. A file or reply that is not the catalog CSV raises `ValueError`, and `download_catalog` then keeps the saved file. A `books` export that fails keeps the old file at `path`. `limit` counts rows of all types. For `texts`, it counts the rows that are written.
 
 ## The texts config
 
