@@ -1,51 +1,72 @@
-# Metadata (Gutendex)
+# Search books
+<!-- agent-hint
+covers: the calls that ask Gutendex, the book record, errors and the external ID dict
+source: pygutenberg/book.py, pygutenberg/models.py, pygutenberg/transport.py, pygutenberg/ids.py
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: text.md
+-->
 
-The [Gutendex](https://gutendex.com/) open JSON API serves metadata.
+Four calls ask [Gutendex](https://gutendex.com) about books.
 
-## search
-
-```python
-res = g.search("pride and prejudice", languages=["en"], topic="fiction", page=1)
-res.count            # total matches across all pages
-res.has_next         # is there a next page?
-for book in res: ...
-```
-
-## get_book / find_book
+## Example
 
 ```python
-book = g.get_book(1342)     # raises KeyError if missing
-book = g.find_book(1342)    # returns None if missing
+import pygutenberg
+
+found = pygutenberg.search("frankenstein", languages=["en"])
+print(found.count, found.has_next)
+print(found.books[0].id, found.books[0].title)
+
+extra = pygutenberg.book_to_extra(found.books[0])
+print(extra["gutenberg_id"], extra["gutenberg_url"])
+print(pygutenberg.id_from_url("https://www.gutenberg.org/ebooks/1342"))
 ```
 
-## iter_books
-
-Follows the `next` cursor across pages. Always bound it for tests:
-
-```python
-for book in g.iter_books("dickens", languages=["en"], limit=100):
-    ...
-for book in g.iter_books(topic="poetry", max_pages=5):
-    ...
+```text
+5 False
+84 Frankenstein; or, The modern Prometheus
+84 https://www.gutenberg.org/ebooks/84
+1342
 ```
 
-## The `Book` model
+## Calls
 
-| field | type | notes |
-| --- | --- | --- |
-| `id` | int | Project Gutenberg ebook number, the `gutenberg_id` anchor |
-| `title` | str | |
-| `authors` / `translators` / `editors` | list[`Person`] | `Person.display_name` is natural order |
-| `subjects` | list[str] | LoC-style subject headings |
-| `bookshelves` | list[str] | curated collections |
-| `languages` | list[str] | ISO-639 codes. `book.language` is the first. |
-| `summaries` | list[str] | |
-| `formats` | dict[str,str] | MIME -> download URL |
-| `download_count` | int | |
+| Call | Returns |
+| :--- | :--- |
+| `search(query, languages=None, topic=None, page=None)` | One page as `SearchResult`: `books`, `count`, `next`, `previous` |
+| `get_book(book_id)` | A `Book`. Raises `KeyError` for an unknown ID |
+| `find_book(book_id)` | A `Book` or `None` |
+| `iter_books(query="", languages=None, topic=None, limit=None, max_pages=None)` | One `Book` at a time over all pages |
 
-Derived fields: `book.text_url` (best plain-text URL, falls back to the
-canonical `cache/epub` path), `book.cover_url`, `book.author_names`,
-`book.as_dict`.
+`query` matches titles and author names. `languages` is a list of two-letter codes. `topic` matches subjects and bookshelves. A page holds up to 32 books. Without a query and a limit, `iter_books` reads the whole catalogue, one page after the other.
+
+## The book record
+
+| Field | Holds |
+| :--- | :--- |
+| `id` | The Project Gutenberg ebook number |
+| `title`, `media_type` | Text |
+| `authors`, `translators`, `editors` | Lists of `Person` with `name`, `birth_year`, `death_year`, and `display_name` in the order "given name, surname" |
+| `subjects`, `bookshelves`, `languages`, `summaries` | Lists of text |
+| `copyright` | `True`, `False` or `None` (unknown), for the United States |
+| `formats` | Dict of MIME type to file URL |
+| `download_count` | Number |
+
+`Book` also has `language` (the first one), `author_names`, `text_url`, `cover_url` and `as_dict`.
+
+`book_to_extra` takes a `Book` or a catalog row and returns a flat dict of strings. It always has `gutenberg_id`, `gutenberg_url` and `gutenberg_text_url`. It can have `gutenberg_title`, `gutenberg_authors`, `gutenberg_languages`, `gutenberg_subjects`, `gutenberg_bookshelves` and, for a `Book`, `gutenberg_download_count`. `id_from_url` returns the ebook number as a string, or `None`.
+
+## Errors, delay and proxy
+
+| Case | What you get |
+| :--- | :--- |
+| An HTTP error | `requests.HTTPError`. There is no retry, except the opt-in for 429 below |
+| An unknown ID | `KeyError` from `get_book`, `None` from `find_book` |
+
+The client waits 0.5 seconds between requests. `set_delay(seconds)` changes it. The requests have no timeout, and there is no option for one.
+
+The session is `unblock_requests.CloudflareSession`, a `requests.Session`, with a Firefox `User-Agent`. It uses `HTTPS_PROXY`. Its environment variables select other routes: `UNBLOCK_REQUESTS_TRANSPORT`, and `UNBLOCK_REQUESTS_PROXY_ON_429=1`, which retries a 429 through rotating proxies (needs `anon_requests`, the extra `anon`). Do not use rotating proxies to get past a block of Project Gutenberg. `use_requests(True)` selects a plain `requests.Session`, and `reset_session()` makes a new session.
 
 ---
-[← quickstart](quickstart.md) · [Home](README.md) · [text →](text.md)
+[Home](index.md) · [Next →](text.md)
