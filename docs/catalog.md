@@ -51,7 +51,7 @@ An HTTP error raises `requests.HTTPError`. A reply that is not the CSV file give
 
 ## The texts config
 
-`texts` downloads one file from the main site for each book, and the [terms](../README.md#terms) keep that site for human users. Do not run it from an automated program. For the whole collection, make a mirror.
+`texts` downloads one file from the main site for each book,.
 
 It skips a book without a message when its download fails, so a block looks like missing books. `languages` is compared with the whole `language` value: `{"en"}` does not select a row with `en; fr`.
 

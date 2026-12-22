@@ -9,12 +9,12 @@ see: ../README.md
 
 pygutenberg finds Project Gutenberg books and gives you their records and text as Python values.
 
-To install it and make a first request, see the [quickstart](../README.md#quickstart). Read the [terms](../README.md#terms) first.
+To install it and make a first request, see the [quickstart](../README.md#quickstart).
 
 ## Pages
 
 | Page | What you get there |
 | :--- | :--- |
 | [Search books](metadata.md) | Gutendex calls, the book record, errors, external IDs |
-| [Read book text](text.md) | Download a text, remove the licence, use a mirror |
+| [Read book text](text.md) | Download a text and remove the licence |
 | [Read the catalog](catalog.md) | Stream the catalog file and export JSONL |

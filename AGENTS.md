@@ -32,6 +32,5 @@ The examples of the README and `docs/` are checked by the shared checker in [LeM
 
 - Never hold the whole catalog in memory: `stream_catalog` yields one row at a time.
 - Tests marked `live` use the network. All other tests and the docs checks do not.
-- Keep tests and examples off the main website of Project Gutenberg: its terms keep it for human users.
 - A model change changes the table in `docs/metadata.md`.
 - Never edit `pygutenberg/version.py` or `CHANGELOG.md`. The release workflows write them.
