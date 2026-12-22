@@ -183,9 +183,10 @@ class SearchResult:
     def from_api(cls, data: dict) -> "SearchResult":
         from pygutenberg._clean import to_int
 
-        data = data or {}
+        if not isinstance(data, dict) or not isinstance(data.get("results"), list):
+            raise ValueError("not a Gutendex result page: no list of results")
         return cls(
-            books=[Book.from_api(b) for b in (data.get("results") or [])],
+            books=[Book.from_api(b) for b in data["results"]],
             count=to_int(data.get("count")),
             next=data.get("next"),
             previous=data.get("previous"),

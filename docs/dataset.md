@@ -21,8 +21,14 @@ for rec in dataset.iter_texts_dataset(limit=50, languages={"en"}):
     rec["text"]   # full stripped body
 ```
 
-`texts` fetches each body over HTTP on demand and skips books whose text fails
-to download. Both generators stream, so memory stays flat.
+`texts` fetches each body over HTTP on demand. A book that is not there (HTTP
+404 or 410) is skipped and logged with its id. So is an HTTP 403, an empty reply
+or an HTML page, but 10 of these in a row raise, as a block (the
+`max_bad_in_a_row` argument). Three or more of these at the end of the catalog
+raise too, because no good book follows them (`max_bad_at_end`). `export_jsonl`
+takes both arguments. A temporary failure (HTTP
+429 or 5xx, no answer) is tried again, then raises. Any other HTTP error raises.
+Both generators stream, so memory stays flat.
 
 ## export_jsonl
 
@@ -30,6 +36,12 @@ to download. Both generators stream, so memory stays flat.
 dataset.export_jsonl("books.jsonl", config="books")            # whole catalog
 dataset.export_jsonl("texts.jsonl", config="texts", limit=500) # bounded smoke run
 ```
+
+A `texts` export that stops keeps `texts.jsonl.texts.part`, and the next call
+with the same path goes on from it; delete that file to start again. The
+skipped ids are in `texts.jsonl.skipped`, and a resume does not try them again:
+delete that file before the resume to try them. A call after a finished export
+fetches every book again.
 
 Records are written as they stream, so any size exports in flat memory. Bound
 catalog-scale exports with `tools/cap` (e.g. `CAP_MEM=3G CAP_TIME=...`).
