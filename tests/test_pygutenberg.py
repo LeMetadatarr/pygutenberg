@@ -459,6 +459,36 @@ def test_a_block_stops_and_a_new_run_starts_at_its_first_book(library, tmp_path,
     assert asked[0] == 3
 
 
+@pytest.mark.parametrize("sign", [403, b"", PAGE], ids=["403", "empty", "page"])
+def test_a_block_on_the_last_books_is_not_a_success(library, tmp_path, sign):
+    replies = {i: [sign] for i in range(7, 16)}
+    catalog, asked = library(count=15, replies=replies)
+    out = tmp_path / "texts.jsonl"
+    with pytest.raises(RuntimeError, match="from book 7.*max_bad_at_end"):
+        dataset.export_jsonl(str(out), config="texts", source=catalog)
+    assert not out.exists() and not (tmp_path / "texts.jsonl.skipped").exists()
+
+    replies.clear()
+    asked.clear()
+    assert dataset.export_jsonl(str(out), config="texts", source=catalog) == 15
+    assert asked == list(range(7, 16))
+
+
+def test_two_bad_books_at_the_end_are_skipped(library, tmp_path, caplog):
+    catalog, _ = library(replies={4: [PAGE], 5: [403]})
+    out = str(tmp_path / "texts.jsonl")
+    assert dataset.export_jsonl(out, config="texts", source=catalog) == 3
+    assert f"{out}.skipped" in caplog.records[-1].getMessage()
+
+
+def test_bad_books_at_the_end_can_be_accepted(library, tmp_path):
+    catalog, _ = library(replies={i: [PAGE] for i in (3, 4, 5)})
+    out = str(tmp_path / "texts.jsonl")
+    with pytest.raises(RuntimeError):
+        dataset.export_jsonl(out, config="texts", source=catalog)
+    assert dataset.export_jsonl(out, config="texts", source=catalog, max_bad_at_end=3) == 2
+
+
 def test_the_block_limit_of_an_export_can_be_raised(library, tmp_path):
     catalog, _ = library(count=15, replies={i: [PAGE] for i in range(2, 14)})
     out = str(tmp_path / "texts.jsonl")

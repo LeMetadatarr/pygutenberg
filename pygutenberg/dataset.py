@@ -71,7 +71,8 @@ def iter_texts_dataset(*, limit: Optional[int] = None,
                        languages: Optional[set] = None,
                        done: Container[int] = (),
                        on_skip: Optional[Callable[[int, str], None]] = None,
-                       max_bad_in_a_row: int = 10) -> Iterator[dict]:
+                       max_bad_in_a_row: int = 10,
+                       max_bad_at_end: int = 2) -> Iterator[dict]:
     """Yield ``texts`` config records (metadata + full stripped body).
 
     Only ``Text`` ebooks are included; the body is fetched from each book's
@@ -92,6 +93,8 @@ def iter_texts_dataset(*, limit: Optional[int] = None,
         on_skip: Called with the id and the reason of each skipped book.
         max_bad_in_a_row: This many replies that look like a block, with no
             good book between them, raise.
+        max_bad_at_end: More such replies than this at the end of the catalog
+            raise too: no good book follows to show that they are not a block.
     """
     emitted = 0
     held = []  # not yet skipped: after a block they must be fetched again
@@ -100,6 +103,12 @@ def iter_texts_dataset(*, limit: Optional[int] = None,
         LOG.warning("skipped book %d: %s", book_id, reason)
         if on_skip:
             on_skip(book_id, reason)
+
+    def block(name: str) -> RuntimeError:
+        return RuntimeError(
+            f"{len(held)} replies in a row look like a block, from book "
+            f"{held[0][0]}: {held[-1][1]}. A new run starts at that book; raise "
+            f"{name} if these books are bad")
 
     def release() -> None:
         for book in held:
@@ -131,16 +140,15 @@ def iter_texts_dataset(*, limit: Optional[int] = None,
         if reason:
             held.append((row.id, reason))
             if len(held) >= max_bad_in_a_row:
-                raise RuntimeError(
-                    f"{len(held)} replies in a row look like a block, from book "
-                    f"{held[0][0]}: {reason}. A new run starts at that book; raise "
-                    "max_bad_in_a_row if these books are bad")
+                raise block("max_bad_in_a_row")
             continue
         release()
         rec = row.as_dict
         rec["text"] = text
         yield rec
         emitted += 1
+    if len(held) > max_bad_at_end:
+        raise block("max_bad_at_end")
     release()
 
 
@@ -158,7 +166,8 @@ def _done_records(part: str) -> set:
 
 
 def _export_texts(path: str, limit: Optional[int], source: Optional[str],
-                  use_cache: bool, max_bad_in_a_row: int) -> int:
+                  use_cache: bool, max_bad_in_a_row: int,
+                  max_bad_at_end: int) -> int:
     part, skip_list = f"{path}.texts.part", f"{path}.skipped"
     written, skipped = set(), set()
     if os.path.exists(part):
@@ -180,7 +189,8 @@ def _export_texts(path: str, limit: Optional[int], source: Optional[str],
         remaining = None if limit is None else max(0, limit - count)
         for rec in iter_texts_dataset(limit=remaining, source=source, use_cache=use_cache,
                                       done=written | skipped, on_skip=on_skip,
-                                      max_bad_in_a_row=max_bad_in_a_row):
+                                      max_bad_in_a_row=max_bad_in_a_row,
+                                      max_bad_at_end=max_bad_at_end):
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
             fh.flush()
             count += 1
@@ -198,7 +208,7 @@ def _export_texts(path: str, limit: Optional[int], source: Optional[str],
 
 def export_jsonl(path: str, *, config: str = "books", limit: Optional[int] = None,
                  source: Optional[str] = None, use_cache: bool = False,
-                 max_bad_in_a_row: int = 10) -> int:
+                 max_bad_in_a_row: int = 10, max_bad_at_end: int = 2) -> int:
     """Export a dataset config to a JSONL file (one JSON object per line).
 
     Records are written as they stream, so memory stays flat for any size.
@@ -210,6 +220,7 @@ def export_jsonl(path: str, *, config: str = "books", limit: Optional[int] = Non
         source: Override catalog source.
         use_cache: Use the cached on-disk catalog download.
         max_bad_in_a_row: ``texts`` only, see :func:`iter_texts_dataset`.
+        max_bad_at_end: ``texts`` only, the same.
 
     Returns:
         The number of records in the file.
@@ -221,7 +232,8 @@ def export_jsonl(path: str, *, config: str = "books", limit: Optional[int] = Non
     if config not in DATASET_CONFIGS:
         raise ValueError(f"unknown config {config!r}; choose from {DATASET_CONFIGS}")
     if config == "texts":
-        return _export_texts(path, limit, source, use_cache, max_bad_in_a_row)
+        return _export_texts(path, limit, source, use_cache, max_bad_in_a_row,
+                             max_bad_at_end)
     written = 0
     part = f"{path}.part"
     with open(part, "w", encoding="utf-8") as fh:
