@@ -236,7 +236,7 @@ PAGE = b"<html>\n<body>blocked</body>\n</html>\n"
 @pytest.fixture
 def serve(monkeypatch):
     """Answer every request with one reply; give the keyword arguments back."""
-    def _serve(body, content_type="", status=200):
+    def _serve(body, content_type="", status=200, *, has_raw=True):
         calls = []
 
         class _Session:
@@ -245,7 +245,8 @@ def serve(monkeypatch):
                 response = requests.Response()
                 response.status_code, response.url = status, url
                 response._content, response._content_consumed = body, True
-                response.raw = SimpleNamespace()
+                if has_raw:
+                    response.raw = SimpleNamespace()
                 if content_type:
                     response.headers["Content-Type"] = content_type
                 return response
@@ -269,6 +270,13 @@ def test_a_reply_that_is_not_the_catalog_raises(serve, body):
     serve(body)
     with pytest.raises(ValueError, match="Text#"):
         list(bulk.stream_catalog())
+
+
+def test_download_catalog_with_a_buffered_response(serve, tmp_path, monkeypatch):
+    monkeypatch.setenv("PYGUTENBERG_CACHE", str(tmp_path))
+    serve(CATALOG, has_raw=False)  # CloudflareSession with curl_cffi
+    bulk.download_catalog(force=True)
+    assert (tmp_path / "pg_catalog.csv").read_bytes() == CATALOG
 
 
 def test_a_page_is_not_cached_as_the_catalog(serve, tmp_path, monkeypatch):

@@ -261,14 +261,15 @@ def stream_lines(url: str, chunk_size: int = 65536) -> Iterator[bytes]:
 
 
 def open_stream(url: str):
-    """Return a streaming response object (``raw`` file-like, decode_content on).
+    """Return a response with content decoding enabled on ``raw`` when available.
 
-    The caller owns closing it.  Used to feed ``gzip``/``iterparse`` a true
-    file-like object without materialising the body.
+    The caller owns closing it. Buffered responses from CloudflareSession
+    have no raw stream but still support ``iter_content``.
     """
     _throttle()
     session = get_session()
     resp = session.get(url, stream=True, timeout=_TIMEOUT)
     resp.raise_for_status()
-    resp.raw.decode_content = True
+    if resp.raw is not None:
+        resp.raw.decode_content = True
     return resp
