@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.5a1](https://github.com/LeMetadatarr/pygutenberg/tree/0.0.5a1) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/pygutenberg/compare/0.0.4a3...0.0.5a1)
+
+**Merged pull requests:**
+
+- fix: stream the catalog with curl\_cffi installed [\#24](https://github.com/LeMetadatarr/pygutenberg/pull/24) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.0.4a3](https://github.com/LeMetadatarr/pygutenberg/tree/0.0.4a3) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/pygutenberg/compare/0.0.4a2...0.0.4a3)
