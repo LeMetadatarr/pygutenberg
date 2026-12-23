@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.4a3](https://github.com/LeMetadatarr/pygutenberg/tree/0.0.4a3) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/pygutenberg/compare/0.0.4a2...0.0.4a3)
+
+**Merged pull requests:**
+
+- Cache catalog downloads from buffered responses [\#21](https://github.com/LeMetadatarr/pygutenberg/pull/21) ([hunkyukang](https://github.com/hunkyukang))
+
 ## [0.0.4a2](https://github.com/LeMetadatarr/pygutenberg/tree/0.0.4a2) (2026-12-22)
 
 [Full Changelog](https://github.com/LeMetadatarr/pygutenberg/compare/0.0.4a1...0.0.4a2)
