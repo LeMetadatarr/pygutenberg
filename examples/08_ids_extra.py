@@ -1,4 +1,4 @@
-"""Bridge a Book into the metadatarr ``ExternalIds.extra`` dict and back.
+"""Build a flat external-id dict from a Book and recover the id from a URL.
 
 The canonical anchor is ``gutenberg_id``; ``id_from_url`` recovers it from any
 gutenberg.org URL — the join key for LibriVox text<->audio alignment.

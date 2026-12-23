@@ -1,0 +1,127 @@
+[
+ {
+  "url": "https://gutendex.com/books/",
+  "query": {
+   "ids": 84
+  },
+  "status": 200,
+  "body": {
+   "count": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "id": 84,
+     "title": "Frankenstein; or, The modern Prometheus",
+     "authors": [
+      {
+       "name": "Shelley, Mary Wollstonecraft",
+       "birth_year": 1797,
+       "death_year": 1851
+      }
+     ],
+     "editors": [],
+     "translators": [],
+     "subjects": [
+      "Frankenstein's monster (Fictitious character) -- Fiction",
+      "Frankenstein, Victor (Fictitious character) -- Fiction",
+      "Gothic fiction"
+     ],
+     "bookshelves": [
+      "Category: British Literature",
+      "Category: Classics of Literature"
+     ],
+     "languages": [
+      "en"
+     ],
+     "copyright": false,
+     "media_type": "Text",
+     "formats": {
+      "image/jpeg": "https://www.gutenberg.org/cache/epub/84/pg84.cover.medium.jpg",
+      "text/plain; charset=utf-8": "https://www.gutenberg.org/ebooks/84.txt.utf-8"
+     },
+     "download_count": 182729
+    }
+   ]
+  }
+ },
+ {
+  "url": "https://gutendex.com/books/",
+  "query": {
+   "search": "frankenstein",
+   "languages": "en"
+  },
+  "status": 200,
+  "body": {
+   "count": 5,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "id": 84,
+     "title": "Frankenstein; or, The modern Prometheus",
+     "authors": [
+      {
+       "name": "Shelley, Mary Wollstonecraft",
+       "birth_year": 1797,
+       "death_year": 1851
+      }
+     ],
+     "editors": [],
+     "translators": [],
+     "subjects": [
+      "Frankenstein's monster (Fictitious character) -- Fiction",
+      "Frankenstein, Victor (Fictitious character) -- Fiction",
+      "Gothic fiction"
+     ],
+     "bookshelves": [
+      "Category: British Literature",
+      "Category: Classics of Literature"
+     ],
+     "languages": [
+      "en"
+     ],
+     "copyright": false,
+     "media_type": "Text",
+     "formats": {
+      "image/jpeg": "https://www.gutenberg.org/cache/epub/84/pg84.cover.medium.jpg",
+      "text/plain; charset=utf-8": "https://www.gutenberg.org/ebooks/84.txt.utf-8"
+     },
+     "download_count": 182729
+    },
+    {
+     "id": 41445,
+     "title": "Frankenstein; or, The modern Prometheus",
+     "authors": [
+      {
+       "name": "Shelley, Mary Wollstonecraft",
+       "birth_year": 1797,
+       "death_year": 1851
+      }
+     ],
+     "editors": [],
+     "translators": [],
+     "subjects": [
+      "Frankenstein's monster (Fictitious character) -- Fiction",
+      "Frankenstein, Victor (Fictitious character) -- Fiction",
+      "Gothic fiction"
+     ],
+     "bookshelves": [
+      "Category: British Literature",
+      "Category: Classics of Literature"
+     ],
+     "languages": [
+      "en"
+     ],
+     "copyright": false,
+     "media_type": "Text",
+     "formats": {
+      "text/plain; charset=utf-8": "https://www.gutenberg.org/ebooks/41445.txt.utf-8",
+      "image/jpeg": "https://www.gutenberg.org/cache/epub/41445/pg41445.cover.medium.jpg"
+     },
+     "download_count": 24320
+    }
+   ]
+  }
+ }
+]

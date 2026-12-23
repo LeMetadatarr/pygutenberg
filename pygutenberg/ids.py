@@ -1,9 +1,10 @@
-"""External-id helpers bridging Gutenberg objects into ``ExternalIds.extra``.
+"""External-id helpers for Gutenberg objects.
 
-The metadatarr pipeline keys cross-source records on a flat ``extra`` dict.  A
-Gutenberg record's canonical anchor is ``gutenberg_id`` (the ebook number);
-these helpers emit that anchor plus a handful of namespaced ``gutenberg_*``
-fields.  Pairs with LibriVox for text<->audio alignment.
+Produces a flat ``str -> str`` dict of namespaced external IDs (canonical
+anchor key ``gutenberg_id``) for cross-referencing entities across data
+sources.  A Gutenberg record's canonical anchor is ``gutenberg_id`` (the ebook
+number); these helpers emit that anchor plus a handful of namespaced
+``gutenberg_*`` fields.  Pairs with LibriVox for text<->audio alignment.
 """
 from __future__ import annotations
 
@@ -33,7 +34,7 @@ def id_from_url(url: str) -> Optional[str]:
 
 
 def book_to_extra(book: Union[Book, CatalogRow]) -> dict:
-    """Convert a :class:`Book` or :class:`CatalogRow` to a metadatarr extra dict.
+    """Convert a :class:`Book` or :class:`CatalogRow` to a flat ``str -> str`` dict of namespaced external IDs.
 
     Always writes the canonical anchor:
 

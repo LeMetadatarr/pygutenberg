@@ -7,13 +7,20 @@ Two endpoints are used, neither requiring an API key:
   bulk dump downloads.
 
 All traffic flows through a single shared :class:`unblock_requests.CloudflareSession`
-so anti-bot challenges and Wayback fallback are handled centrally.  A polite
-process-global throttle separates requests.
+for consistency with the rest of the client family (resilience + Wayback fallback
+when available).  Neither Gutendex nor gutenberg.org requires anti-bot handling in
+normal use.  A polite process-global throttle separates requests.
 """
 from __future__ import annotations
 
+import codecs
+import logging
+import re
 import time
+from email.message import Message
 from typing import Any, Dict, Iterator, Optional
+
+LOG = logging.getLogger(__name__)
 
 GUTENDEX_URL = "https://gutendex.com"
 CONTENT_URL = "https://www.gutenberg.org"
@@ -29,6 +36,8 @@ _session: Optional[Any] = None
 _last_request: float = 0.0
 _min_delay: float = 0.5
 _force_requests: bool = False
+#: Seconds to wait for the server to connect or to send data.
+_TIMEOUT = 60
 
 
 def set_delay(seconds: float) -> None:
@@ -109,27 +118,122 @@ def get_json(path: str, params: Optional[Dict[str, Any]] = None) -> Any:
         url = path
     else:
         url = f"{GUTENDEX_URL}/{path.lstrip('/')}"
-    resp = session.get(url, params=params)
+    resp = session.get(url, params=params, timeout=_TIMEOUT)
     resp.raise_for_status()
     return resp.json()
 
 
-def get_text(url: str, encoding: str = "utf-8") -> str:
+class BadTextError(ValueError):
+    """The reply for a book is empty or an HTML page."""
+
+
+def _codec(label: Optional[str]) -> Optional[str]:
+    """The codec for a charset label, or None when it names no text codec.
+
+    As browsers do, ASCII and ISO-8859-1 are read as Windows-1252: files with
+    those labels hold its curly quotes.
+    """
+    if not label:
+        return None
+    label = label.strip().lower()
+    if "utf-8" in label:
+        return "utf-8"
+    if "latin-1" in label or "latin1" in label:
+        return "cp1252"
+    try:
+        name = codecs.lookup(label.split()[0]).name
+        b"\0\0\0\0".decode(name)  # LookupError for hex, base64, rot13, zlib
+    except (LookupError, ValueError, IndexError):
+        return None
+    return "cp1252" if name in ("ascii", "iso8859-1") else name
+
+
+def _decode(content: bytes, reply: Optional[str], url: str) -> str:
+    """Decode a book body.
+
+    In order: a byte order mark; the charset that the Gutenberg header in the
+    text names; strict UTF-8; the charset of the reply; Windows-1252. A text
+    that is UTF-8 by its bytes stays UTF-8, whatever a label says.
+    """
+    for mark, name in ((codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16"),
+                       (codecs.BOM_UTF16_BE, "utf-16")):
+        if content.startswith(mark):
+            return content.decode(name, "replace")
+
+    line = re.search(r"^Character set encoding:[ \t]*([^\r\n]+)",
+                     content[:8192].decode("latin-1"), re.M | re.I)
+    header = line.group(1).strip() if line else None
+    text = content.decode("utf-8", "replace")
+    valid = content.decode("utf-8", "ignore")
+    good = sum(char > "\x7f" for char in valid)  # multi-byte sequences
+    bad = len(content) - len(valid.encode())  # bytes outside them
+
+    used = None
+    # A multi-byte sequence hardly ever arises by accident in a single-byte
+    # encoding, so there the bad bytes far outnumber the good sequences.
+    if not (good and good >= bad):
+        for label in (header, None if bad else "utf-8", reply):
+            name = _codec(label)
+            if not name:
+                continue
+            try:
+                text, used = content.decode(name), name
+                break
+            except UnicodeError:
+                pass
+        else:
+            text, used = content.decode("cp1252", "replace"), "cp1252"
+    else:
+        used = "utf-8"
+
+    overruled = [label for label in (header, reply)
+                 if _codec(label) not in (None, used)
+                 # pure ASCII reads the same under every label
+                 and not content.isascii()]
+    if overruled:
+        LOG.warning("%s: read as %s, not as the named %s", url, used,
+                    " or ".join(overruled))
+    return text
+
+
+def get_text(url: str) -> str:
     """GET a full plain-text resource (a book body) as decoded text.
 
     Args:
         url: Absolute ``text/plain`` URL.
-        encoding: Fallback decode encoding (gutenberg.org serves UTF-8).
 
     Returns:
         The decoded text body.
+
+    Raises:
+        requests.HTTPError: on non-2xx HTTP responses.
+        BadTextError: when the reply is empty or an HTML page.
     """
     _throttle()
     session = get_session()
-    resp = session.get(url)
+    resp = session.get(url, timeout=_TIMEOUT)
     resp.raise_for_status()
-    resp.encoding = resp.encoding or encoding
-    return resp.text
+    header = Message()
+    header["content-type"] = resp.headers.get("content-type", "")
+    if not resp.content.strip():
+        raise BadTextError(f"{url} gave an empty reply")
+    text = _decode(resp.content, header.get_content_charset(), url)
+    start = text[:200].lstrip().lower()
+    if ("content-type" in resp.headers and header.get_content_type() == "text/html") \
+            or start.startswith(("<!doctype", "<html")):
+        raise BadTextError(f"{url} gave an HTML page, not a text")
+    return text
+
+
+def stream_chunks(url: str, chunk_size: int = 65536) -> Iterator[bytes]:
+    """Stream the body of a URL in blocks, never whole in memory."""
+    _throttle()
+    session = get_session()
+    resp = session.get(url, stream=True, timeout=_TIMEOUT)
+    resp.raise_for_status()
+    for chunk in resp.iter_content(chunk_size=chunk_size):
+        if chunk:
+            yield chunk
 
 
 def stream_lines(url: str, chunk_size: int = 65536) -> Iterator[bytes]:
@@ -146,14 +250,8 @@ def stream_lines(url: str, chunk_size: int = 65536) -> Iterator[bytes]:
     Yields:
         Successive lines as ``bytes`` (newline stripped).
     """
-    _throttle()
-    session = get_session()
-    resp = session.get(url, stream=True)
-    resp.raise_for_status()
     buffer = b""
-    for chunk in resp.iter_content(chunk_size=chunk_size):
-        if not chunk:
-            continue
+    for chunk in stream_chunks(url, chunk_size):
         buffer += chunk
         while b"\n" in buffer:
             line, buffer = buffer.split(b"\n", 1)
@@ -163,14 +261,15 @@ def stream_lines(url: str, chunk_size: int = 65536) -> Iterator[bytes]:
 
 
 def open_stream(url: str):
-    """Return a streaming response object (``raw`` file-like, decode_content on).
+    """Return a response with content decoding enabled on ``raw`` when available.
 
-    The caller owns closing it.  Used to feed ``gzip``/``iterparse`` a true
-    file-like object without materialising the body.
+    The caller owns closing it. Buffered responses from CloudflareSession
+    have no raw stream but still support ``iter_content``.
     """
     _throttle()
     session = get_session()
-    resp = session.get(url, stream=True)
+    resp = session.get(url, stream=True, timeout=_TIMEOUT)
     resp.raise_for_status()
-    resp.raw.decode_content = True
+    if resp.raw is not None:
+        resp.raw.decode_content = True
     return resp

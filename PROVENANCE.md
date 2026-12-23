@@ -28,8 +28,10 @@ https://www.gutenberg.org/policy/license.html.
 
 ## Conduct
 
-Access is rate-limited (`set_delay`, default 0.5s) through
-`unblock_requests.CloudflareSession`. Bulk dumps are streamed, not hammered;
+Access is rate-limited (`set_delay`, default 0.5s). HTTP flows through
+`unblock_requests.CloudflareSession` for uniformity across the client family;
+neither Gutendex nor gutenberg.org requires anti-bot handling in normal use.
+Bulk dumps are streamed, not hammered;
 prefer the cached catalog download over repeated full pulls. Project Gutenberg
 asks automated clients to use the bulk feeds rather than crawling page-by-page —
 this library honours that by streaming the published dumps.

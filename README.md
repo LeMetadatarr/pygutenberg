@@ -1,68 +1,58 @@
 # pygutenberg
+<!-- agent-hint
+covers: what pygutenberg is, how to install it and one first request
+source: pygutenberg/book.py, pygutenberg/bulk.py, pygutenberg/transport.py, pyproject.toml
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: docs/index.md
+-->
 
-Python client for **Project Gutenberg** — book metadata via the open
-[Gutendex](https://gutendex.com/) JSON API, full public-domain plain text, and
-memory-safe streaming of the bulk catalog dump. No API key.
+pygutenberg is a Python client for [Project Gutenberg](https://www.gutenberg.org). It searches books through [Gutendex](https://gutendex.com), reads the Project Gutenberg catalog file, and downloads the plain text of a book. It needs no key.
+
+It has no audiobook calls, no upload and no full-text search: a search matches titles and author names. It does not split a book into chapters.
+
+The `gutenberg` package on PyPI is a different project, by another author.
+
+You are responsible for the [terms of Project Gutenberg](https://www.gutenberg.org/policy/terms_of_use.html).
 
 ## Install
 
+You need Python 3.11 or later. pygutenberg is not on PyPI, so install from a clone.
+
 ```bash
-pip install -e .
+git clone https://github.com/LeMetadatarr/pygutenberg
+cd pygutenberg
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow .
 ```
 
-Requires Python >= 3.8. HTTP flows through `unblock_requests.CloudflareSession`.
-
-## Use
+## Quickstart
 
 ```python
-import pygutenberg as g
+import pygutenberg
 
-# search + metadata
-res  = g.search("frankenstein", languages=["en"])
-book = g.get_book(84)
-for b in g.iter_books(topic="science fiction", languages=["en"], limit=100):
-    ...
-
-# full clean text (PG license header/footer stripped)
-text = g.get_text(book)
-
-# memory-safe bulk catalog stream (~75k ebooks, row by row, no full download)
-from pygutenberg import bulk
-for row in bulk.stream_catalog(limit=10):
-    print(row.id, row.title)
-
-# metadatarr bridge — canonical gutenberg_id anchor
-extra = g.book_to_extra(book)
-
-# datasets
-from pygutenberg import dataset
-dataset.export_jsonl("books.jsonl", config="books")
-dataset.export_jsonl("texts.jsonl", config="texts", limit=500)
+book = pygutenberg.get_book(84)
+print(book.title)
+print(book.author_names, book.languages)
+print(book.text_url)
 ```
 
-## Data sources
-
-| what | where | key |
-| --- | --- | --- |
-| metadata | `https://gutendex.com/books/` | none |
-| full text | `https://www.gutenberg.org/cache/epub/<id>/pg<id>.txt` | none |
-| bulk catalog | `https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv` | none |
-
-See [PROVENANCE.md](PROVENANCE.md) for licensing.
-
-## Datasets
-
-Two configs — `books` (metadata) and `texts` (full stripped public-domain
-bodies, a large clean NLP corpus). Pairs with LibriVox for text<->audio
-alignment on the shared `gutenberg_id`. See [docs/dataset.md](docs/dataset.md).
-
-## Docs & examples
-
-Usage docs in [`docs/`](docs/); runnable scripts in [`examples/`](examples/).
-
-## Tests
-
-```bash
-pytest -m 'not live'   # offline, fixture-backed
-pytest -m live         # single live smoke check (network)
+```text
+Frankenstein; or, The modern Prometheus
+['Mary Wollstonecraft Shelley'] ['en']
+https://www.gutenberg.org/ebooks/84.txt.utf-8
 ```
+
+## Documentation
+
+| Page | What you get there |
+| :--- | :--- |
+| [Documentation index](docs/index.md) | The reading order |
+| [Search books](docs/metadata.md) | Gutendex calls, the book record, errors, external IDs |
+| [Read book text](docs/text.md) | Download a text and remove the licence |
+| [Read the catalog](docs/catalog.md) | Stream the catalog file and export JSONL |
+
+## License
+
+The code is Apache-2.0.

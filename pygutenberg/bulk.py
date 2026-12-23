@@ -103,16 +103,24 @@ class CatalogRow:
         )
 
 
+def _is_catalog(path: str) -> bool:
+    with open(path, "r", encoding="utf-8", errors="replace") as fh:
+        return "Text#" in fh.readline()
+
+
 def download_catalog(*, force: bool = False) -> str:
     """Download the catalog CSV to the cache dir on demand; return its path.
 
     The file is streamed to disk in blocks (never read whole into memory) and
     reused on subsequent calls unless ``force`` is set.
+
+    Raises:
+        ValueError: when the reply is not the catalog; the cache is kept.
     """
     target_dir = cache_dir()
     os.makedirs(target_dir, exist_ok=True)
     path = os.path.join(target_dir, "pg_catalog.csv")
-    if os.path.exists(path) and not force and os.path.getsize(path) > 0:
+    if os.path.exists(path) and not force and _is_catalog(path):
         return path
     tmp = path + ".part"
     resp = transport.open_stream(CATALOG_CSV_URL)
@@ -123,16 +131,27 @@ def download_catalog(*, force: bool = False) -> str:
                     fh.write(chunk)
     finally:
         resp.close()
+    if not _is_catalog(tmp):
+        os.remove(tmp)
+        raise ValueError(f"{CATALOG_CSV_URL} did not give the catalog CSV")
     os.replace(tmp, path)
     return path
 
 
 def _decode_lines(byte_iter: Iterator[bytes], gz: bool) -> Iterator[str]:
-    """Decode a byte-line iterator to text lines, optionally gunzipping.
+    """Decode a byte iterator to text lines.
+
+    *byte_iter* gives lines, or with *gz* the raw blocks of a gzip stream.
 
     Gzip streams cannot be split on newline boundaries before inflation, so for
     the gzip case we wrap a small chunk reader in :class:`gzip.GzipFile` and
     read text lines from it — still streaming, never whole-file.
+
+    Lines are yielded *with* their trailing newline intact. The catalog CSV
+    has quoted fields (titles) that embed a literal newline; :mod:`csv` only
+    reassembles those correctly when the line terminator survives — feeding it
+    newline-stripped lines silently glues the wrapped text together (e.g.
+    ``"Rights"`` + ``"The Ten..."`` becomes ``"RightsThe Ten..."``).
     """
     if gz:
         # Reassemble raw bytes into a file-like for incremental gunzip.
@@ -140,10 +159,10 @@ def _decode_lines(byte_iter: Iterator[bytes], gz: bool) -> Iterator[str]:
         with gzip.GzipFile(fileobj=raw) as gzf:
             text = io.TextIOWrapper(gzf, encoding="utf-8", errors="replace")
             for line in text:
-                yield line.rstrip("\n").rstrip("\r")
+                yield line
     else:
         for line in byte_iter:
-            yield line.decode("utf-8", "replace")
+            yield line.decode("utf-8", "replace") + "\n"
 
 
 class _ByteStream(io.RawIOBase):
@@ -159,7 +178,7 @@ class _ByteStream(io.RawIOBase):
     def readinto(self, b) -> int:
         while not self._buf:
             try:
-                self._buf = next(self._it) + b"\n"
+                self._buf = next(self._it)
             except StopIteration:
                 return 0
         n = min(len(b), len(self._buf))
@@ -184,29 +203,40 @@ def stream_catalog(*, source: Optional[str] = None, limit: Optional[int] = None,
 
     Yields:
         :class:`CatalogRow` records.
+
+    Raises:
+        ValueError: when the source is not the catalog CSV.
     """
     gz = bool(source and source.endswith(".gz"))
+    handle = None  # local/cached file handle, closed in the finally below
 
     if source and (source.startswith("http://") or source.startswith("https://")):
-        line_iter = _decode_lines(transport.stream_lines(source), gz)
+        chunks = transport.stream_chunks if gz else transport.stream_lines
+        line_iter = _decode_lines(chunks(source), gz)
     elif source:
         gz = source.endswith(".gz")
         if gz:
-            line_iter = (l.rstrip("\n").rstrip("\r")
-                         for l in io.TextIOWrapper(gzip.open(source, "rb"),
-                                                   encoding="utf-8", errors="replace"))
+            handle = io.TextIOWrapper(gzip.open(source, "rb"),
+                                       encoding="utf-8", errors="replace")
         else:
-            line_iter = (l.rstrip("\n").rstrip("\r")
-                         for l in open(source, "r", encoding="utf-8", errors="replace"))
+            handle = open(source, "r", encoding="utf-8", errors="replace")
+        line_iter = handle
     elif use_cache:
         path = download_catalog()
-        line_iter = (l.rstrip("\n").rstrip("\r")
-                     for l in open(path, "r", encoding="utf-8", errors="replace"))
+        handle = open(path, "r", encoding="utf-8", errors="replace")
+        line_iter = handle
     else:
         line_iter = _decode_lines(transport.stream_lines(CATALOG_CSV_URL), False)
 
-    reader = csv.DictReader(line_iter)
-    for i, row in enumerate(reader):
-        if limit is not None and i >= limit:
-            return
-        yield CatalogRow.from_csv(row)
+    try:
+        reader = csv.DictReader(line_iter)
+        if "Text#" not in (reader.fieldnames or []):
+            raise ValueError(f"not the catalog CSV, no Text# column: "
+                             f"{source or CATALOG_CSV_URL}")
+        for i, row in enumerate(reader):
+            if limit is not None and i >= limit:
+                return
+            yield CatalogRow.from_csv(row)
+    finally:
+        if handle is not None:
+            handle.close()
