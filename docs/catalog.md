@@ -7,7 +7,7 @@ verify: python ../.github/scripts/check_examples.py
 see: metadata.md
 -->
 
-Project Gutenberg publishes its catalog as one CSV file, `pg_catalog.csv`, with one row for each ebook. pygutenberg reads it one row at a time. With `curl_cffi` installed, the session loads the whole reply into memory first. `download_catalog` and `use_cache=True` then fail with `AttributeError` ([issue 20](https://github.com/LeMetadatarr/pygutenberg/issues/20)). `use_requests(True)` avoids both.
+Project Gutenberg publishes its catalog as one CSV file, `pg_catalog.csv`, with one row for each ebook. pygutenberg reads it one row at a time.
 
 ## Example
 
